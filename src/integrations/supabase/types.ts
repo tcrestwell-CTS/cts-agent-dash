@@ -10809,6 +10809,84 @@ export type Database = {
           },
         ]
       }
+      travel_club_members: {
+        Row: {
+          budget_style: string | null
+          consent_at: string
+          consent_text: string | null
+          created_at: string
+          email: string
+          first_name: string | null
+          gclid: string | null
+          id: string
+          landing_page: string | null
+          last_name: string | null
+          marketing_consent: boolean
+          phone: string | null
+          preferred_destinations: string | null
+          referrer: string | null
+          source: string | null
+          status: string
+          travel_interests: string[]
+          travel_timeframe: string | null
+          traveler_type: string | null
+          utm_campaign: string | null
+          utm_medium: string | null
+          utm_source: string | null
+          welcome_sent_at: string | null
+        }
+        Insert: {
+          budget_style?: string | null
+          consent_at?: string
+          consent_text?: string | null
+          created_at?: string
+          email: string
+          first_name?: string | null
+          gclid?: string | null
+          id?: string
+          landing_page?: string | null
+          last_name?: string | null
+          marketing_consent: boolean
+          phone?: string | null
+          preferred_destinations?: string | null
+          referrer?: string | null
+          source?: string | null
+          status?: string
+          travel_interests?: string[]
+          travel_timeframe?: string | null
+          traveler_type?: string | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          welcome_sent_at?: string | null
+        }
+        Update: {
+          budget_style?: string | null
+          consent_at?: string
+          consent_text?: string | null
+          created_at?: string
+          email?: string
+          first_name?: string | null
+          gclid?: string | null
+          id?: string
+          landing_page?: string | null
+          last_name?: string | null
+          marketing_consent?: boolean
+          phone?: string | null
+          preferred_destinations?: string | null
+          referrer?: string | null
+          source?: string | null
+          status?: string
+          travel_interests?: string[]
+          travel_timeframe?: string | null
+          traveler_type?: string | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          welcome_sent_at?: string | null
+        }
+        Relationships: []
+      }
       trip_addons: {
         Row: {
           created_at: string

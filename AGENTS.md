@@ -30,3 +30,4 @@
 - Group signups with `trips.group_payment_flow = 'cc_auth'` skip the Stripe charge: `group-booking` creates a pending cc_authorizations request plus a pending trip_payments schedule from `_shared/group-payment-schedule.ts` (byte-identical to `src/lib/groupPaymentSchedule.ts`, enforced by test) — one schedule rule for the wizard preview and saved records.
 - Individual proposal next steps use only the existing public proposal RPC response and fall back to advisor follow-up; a converted trip ID or approval alone never authorizes traveler or payment links.
 - First sent-proposal views notify through the quote row's null-to-timestamp transition in a database trigger; assigned advisors receive the alert (staff for unassigned leads), so concurrent refreshes cannot duplicate it.
+- Travel Club memberships allow consented guest inserts only and staff-only reads; explicitly revoke inherited table grants so public signup cannot expose member data.

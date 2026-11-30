@@ -127,6 +127,20 @@
       "when": 1795275592644,
       "tag": "0017_notify_first_proposal_view",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796077966281,
+      "tag": "0018_create_travel_club_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796077987443,
+      "tag": "0019_restrict_travel_club_member_grants",
+      "breakpoints": true
     }
   ]
 }
