@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { trackPageView, track } from "@/lib/analytics";
 import crestwellLogo from "@/assets/CTN-Logo.png";
 import { Link, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -224,6 +225,10 @@ const US_CITIES: Record<string, string[]> = {
 export default function GroupLanding() {
   const { token } = useParams<{ token: string }>();
   const [data, setData] = useState<GroupLandingData | null>(null);
+  useEffect(() => { trackPageView(); }, []);
+  useEffect(() => {
+    if (data?.trip?.trip_name) track("view_item", { items: [{ item_id: token, item_name: data.trip.trip_name, item_category: "group_trip" }] });
+  }, [data?.trip?.trip_name, token]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

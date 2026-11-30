@@ -24,6 +24,7 @@ import { Minus, Plus, Check, ChevronLeft, ChevronRight, Accessibility, Loader2, 
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { parseLocalDate } from "@/lib/utils";
+import { track, trackPageView, trackPurchaseOnce } from "@/lib/analytics";
 import { STRIPE_PUBLISHABLE_KEY } from "@/lib/stripePublishableKey";
 import { money, quoteBooking, childrenShareRoom, roomFitsOption, type CabinOptionPricing, type Quote, type RoomInput } from "@/lib/groupPricing";
 
@@ -104,7 +105,7 @@ function ProgressBar({ step, onJump, labels = STEPS }: { step: StepIndex; onJump
 }
 
 // ─── Payment step ───────────────────────────────────────────────────────────
-function PayForm({ depositCents, currency, onPaid }: { depositCents: number; currency: string; onPaid: () => void }) {
+function PayForm({ depositCents, currency, onPaid }: { depositCents: number; currency: string; onPaid: (status: string) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const [busy, setBusy] = useState(false);
@@ -115,7 +116,7 @@ function PayForm({ depositCents, currency, onPaid }: { depositCents: number; cur
     const { error, paymentIntent } = await stripe.confirmPayment({ elements, redirect: "if_required" });
     setBusy(false);
     if (error) { toast.error(error.message ?? "Payment failed"); return; }
-    if (paymentIntent && (paymentIntent.status === "succeeded" || paymentIntent.status === "processing")) onPaid();
+    if (paymentIntent && (paymentIntent.status === "succeeded" || paymentIntent.status === "processing")) onPaid(paymentIntent.status);
   };
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -132,6 +133,7 @@ function PayForm({ depositCents, currency, onPaid }: { depositCents: number; cur
 // ─── Page ───────────────────────────────────────────────────────────────────
 export default function GroupBooking() {
   const { token } = useParams<{ token: string }>();
+  useEffect(() => { trackPageView(); }, []);
   const [cfg, setCfg] = useState<Config | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [step, setStep] = useState<StepIndex>(0);
@@ -226,11 +228,13 @@ export default function GroupBooking() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not start your booking");
       if (data.flow === "cc_auth") {
+        track("begin_checkout", { currency, items: [{ item_id: token, item_name: cfg.trip.trip_name, item_category: "group_trip_reservation" }] });
         setReservation({ booking_ref: data.booking_ref, authorization_url: data.authorization_url, schedule: data.schedule, payment_preference: data.payment_preference });
         setStep(6);
         return;
       }
       setBooking({ clientSecret: data.clientSecret, deposit_cents: data.deposit_cents, booking_ref: data.booking_ref });
+      track("begin_checkout", { value: data.deposit_cents / 100, currency, items: [{ item_id: token, item_name: cfg.trip.trip_name, item_category: "group_trip_deposit" }] });
       setStep(5);
     } catch (e: any) {
       toast.error(e.message);
@@ -605,7 +609,17 @@ export default function GroupBooking() {
                 {!stripePromise
                   ? <p className="text-sm text-destructive">Online payment isn't configured yet. Your advisor will contact you at {contact.email} to collect the deposit.</p>
                   : <Elements stripe={stripePromise} options={{ clientSecret: booking.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: primary } } }}>
-                      <PayForm depositCents={booking.deposit_cents} currency={currency} onPaid={() => setStep(6)} />
+                      <PayForm depositCents={booking.deposit_cents} currency={currency} onPaid={(status) => {
+                        // Count a purchase only once Stripe reports the deposit as succeeded (not still processing)
+                        if (status === "succeeded") {
+                          trackPurchaseOnce(booking.booking_ref, {
+                            value: booking.deposit_cents / 100,
+                            currency,
+                            items: [{ item_id: token, item_name: trip.trip_name, item_category: "group_trip_deposit" }],
+                          });
+                        }
+                        setStep(6);
+                      }} />
                     </Elements>}
               </div>
             </section>
