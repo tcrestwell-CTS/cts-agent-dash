@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { trackPageView } from "@/lib/analytics";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Card, CardContent } from "@/components/ui/card";
@@ -90,6 +91,7 @@ export default function GroupReservation() {
   const { token, subTripId } = useParams<{ token: string; subTripId: string }>();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<ReservationData | null>(null);
+  useEffect(() => { trackPageView(); }, []);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
