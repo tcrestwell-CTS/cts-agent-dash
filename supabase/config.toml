@@ -120,3 +120,6 @@ verify_jwt = false
 
 [functions.public-group-trips]
     verify_jwt = false
+
+[functions.public-cruise-search]
+    verify_jwt = false
