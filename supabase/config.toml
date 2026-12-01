@@ -117,3 +117,6 @@ verify_jwt = false
 
 [functions.group-booking]
     verify_jwt = false
+
+[functions.public-group-trips]
+    verify_jwt = false

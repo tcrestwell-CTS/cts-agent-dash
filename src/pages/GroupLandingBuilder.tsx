@@ -79,6 +79,10 @@ const GroupLandingBuilder = () => {
 
   // Core fields
   const [landingEnabled, setLandingEnabled] = useState(false);
+  const [publicListing, setPublicListing] = useState(false);
+  const [publicSlug, setPublicSlug] = useState("");
+  const [publicCollection, setPublicCollection] = useState("");
+  const [savingListing, setSavingListing] = useState(false);
   const [landingHeadline, setLandingHeadline] = useState("");
   const [landingDescription, setLandingDescription] = useState("");
   const [heroImageUrl, setHeroImageUrl] = useState("");
@@ -163,6 +167,9 @@ const GroupLandingBuilder = () => {
 
     setTrip(d);
     setLandingEnabled(d.group_landing_enabled || false);
+    setPublicListing(d.public_listing || false);
+    setPublicSlug(d.public_slug || "");
+    setPublicCollection(d.public_collection || "");
     setLandingHeadline(d.group_landing_headline || "");
     setLandingDescription(d.group_landing_description || "");
     setHeroImageUrl(d.cover_image_url || "");
@@ -209,6 +216,29 @@ const GroupLandingBuilder = () => {
     } else {
       toast.success(enabled ? "Landing page enabled" : "Landing page disabled");
     }
+  };
+
+  // ─── Public website listing ───────────────────────
+  const PUBLIC_COLLECTIONS = ["Signature Cruises", "Couples Collection", "Her World", "Elite", "Bucket List Adventures", "Sports & Entertainment"];
+  const handleSaveListing = async () => {
+    const slug = publicSlug.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    if (publicListing && !slug) { toast.error("Add a web address (slug) before listing this trip."); return; }
+    if (publicListing && !(trip?.group_landing_enabled && trip?.booking_flow_enabled)) {
+      toast.error("Turn on the landing page and the booking flow first, so visitors can actually reserve.");
+      return;
+    }
+    setSavingListing(true);
+    const { error } = await supabase
+      .from("trips")
+      .update({ public_listing: publicListing, public_slug: slug || null, public_collection: publicCollection || null } as any)
+      .eq("id", tripId!);
+    setSavingListing(false);
+    if (error) {
+      toast.error(error.message?.includes("trips_public_slug_key") ? "That web address is already used by another trip." : "Could not save the website listing.");
+      return;
+    }
+    setPublicSlug(slug);
+    toast.success(publicListing ? "Listed on crestwellgetaways.com" : "Not listed on the public website");
   };
 
   // ─── Save all ─────────────────────────────────────
@@ -1039,6 +1069,48 @@ const GroupLandingBuilder = () => {
                 </div>
               </div>
 
+            </CardContent>
+          </Card>
+
+          <Card className="mt-4">
+            <CardHeader>
+              <CardTitle className="text-lg">Public Website</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Show this trip on crestwellgetaways.com/upcoming-trips. Only dates, prices, deposit, cabins and what you enter on this page are shown. No guest or payment information is ever published.
+              </p>
+              <div className="flex items-center justify-between">
+                <Label className="text-sm">List on public website</Label>
+                <Switch checked={publicListing} onCheckedChange={setPublicListing} />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Collection</Label>
+                <select
+                  value={publicCollection}
+                  onChange={(e) => setPublicCollection(e.target.value)}
+                  className="h-8 w-full rounded-md border bg-background px-2 text-sm"
+                >
+                  <option value="">No collection</option>
+                  {PUBLIC_COLLECTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Web address (slug)</Label>
+                <Input
+                  placeholder="alaska-discovery-2027"
+                  value={publicSlug}
+                  onChange={(e) => setPublicSlug(e.target.value)}
+                  className="h-8 text-sm"
+                />
+                {publicSlug && (
+                  <p className="text-[11px] text-muted-foreground break-all">crestwellgetaways.com/upcoming-trips/{publicSlug.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}</p>
+                )}
+              </div>
+              <Button size="sm" className="w-full" onClick={handleSaveListing} disabled={savingListing}>
+                {savingListing ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+                Save website listing
+              </Button>
             </CardContent>
           </Card>
         </div>
