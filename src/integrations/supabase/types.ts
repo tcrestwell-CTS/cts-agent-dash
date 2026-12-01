@@ -11721,6 +11721,9 @@ export type Database = {
           pricing_visibility: string
           promo_codes: Json
           proposal_sent_at: string | null
+          public_collection: string | null
+          public_listing: boolean
+          public_slug: string | null
           publish_override_at: string | null
           publish_override_by: string | null
           publish_override_reason: string | null
@@ -11809,6 +11812,9 @@ export type Database = {
           pricing_visibility?: string
           promo_codes?: Json
           proposal_sent_at?: string | null
+          public_collection?: string | null
+          public_listing?: boolean
+          public_slug?: string | null
           publish_override_at?: string | null
           publish_override_by?: string | null
           publish_override_reason?: string | null
@@ -11897,6 +11903,9 @@ export type Database = {
           pricing_visibility?: string
           promo_codes?: Json
           proposal_sent_at?: string | null
+          public_collection?: string | null
+          public_listing?: boolean
+          public_slug?: string | null
           publish_override_at?: string | null
           publish_override_by?: string | null
           publish_override_reason?: string | null
