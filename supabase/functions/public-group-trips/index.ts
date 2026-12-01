@@ -101,7 +101,8 @@ Deno.serve(async (req) => {
     .not('share_token', 'is', null);
 
   if (slug) {
-    const { data: trip } = await q.eq('public_slug', slug).maybeSingle();
+    const { data: tripData } = await q.eq('public_slug', slug).maybeSingle();
+    const trip = tripData as any;
     if (!trip) return json({ error: 'Trip not found' }, 404, 'no-store');
     const [options, { data: items }, { data: branding }, { data: advisor }] = await Promise.all([
       cabinOptions(supabase, trip.id),

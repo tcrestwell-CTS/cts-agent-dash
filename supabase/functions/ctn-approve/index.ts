@@ -59,7 +59,7 @@ function generateToken(): string {
 // Shared by: new-invitation flow, existing-user flow, and docs_only mode
 // (fired by the Stripe webhook once payment confirms for an already-approved applicant).
 async function sendOnboardingDocs(
-  supabase: ReturnType<typeof createClient>,
+  supabase: any,
   email: string,
   firstName: string | undefined
 ): Promise<boolean> {
@@ -202,7 +202,7 @@ async function notifyIcOnboardingSynced(email: string): Promise<void> {
 }
 
 async function startApprovalLog(
-  supabase: ReturnType<typeof createClient>,
+  supabase: any,
   input: ApprovalInput,
   actionType: "invite" | "existing_user" | "docs_only" | "payment_pending",
 ) {
@@ -243,7 +243,7 @@ async function startApprovalLog(
 }
 
 async function finishApprovalLog(
-  supabase: ReturnType<typeof createClient>,
+  supabase: any,
   logId: string,
   values: Record<string, unknown>,
 ) {
@@ -280,7 +280,7 @@ serve(async (req) => {
     });
   }
 
-  let supabase: ReturnType<typeof createClient> | null = null;
+  let supabase: any | null = null;
   let approvalLogId: string | null = null;
   try {
     const parsed = RequestSchema.safeParse(await req.json());

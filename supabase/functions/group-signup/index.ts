@@ -423,7 +423,7 @@ Deno.serve(async (req) => {
     // POST: Handle a new signup
     if (req.method === "POST") {
       const body = await req.json();
-      const { token: signupToken, action, first_name, last_name, email, phone, number_of_travelers, notes, selected_cabin_option_id, companion_first_name, companion_last_name, companion_email, companion_phone, departure_state, departure_city } = body;
+      const { token: signupToken, action, first_name, last_name, email, phone, number_of_travelers, notes, selected_cabin_option_id, companion_first_name, companion_last_name, companion_email, companion_phone, departure_state, departure_city, add_prestay_hotel, prestay_room_label } = body;
 
       const travelNoteParts: string[] = [];
       if (departure_state) {

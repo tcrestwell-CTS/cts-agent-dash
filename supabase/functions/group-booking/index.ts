@@ -43,12 +43,13 @@ const TRIP_COLS =
 
 async function loadTrip(token: string) {
   const supabase = admin();
-  const { data: trip } = await supabase
+  const { data: tripData } = await supabase
     .from('trips')
     .select(TRIP_COLS)
     .eq('share_token', token)
     .eq('trip_type', 'group')
     .maybeSingle();
+  const trip = tripData as any;
   if (!trip || !trip.group_landing_enabled || !trip.booking_flow_enabled) return null;
 
   const [{ data: options }, { data: addons }, { data: usage }, { data: branding }, { data: advisor }] = await Promise.all([

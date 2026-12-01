@@ -70,11 +70,10 @@ async function generateSignature(apiKey: string, secret: string): Promise<string
 let mtlsClient: Deno.HttpClient | null = null;
 if (!USE_PROXY && HAS_CERT) {
   try {
-    // @ts-ignore — createHttpClient is available in Deno Deploy runtime
     mtlsClient = Deno.createHttpClient({
       certChain: HB_CLIENT_CERT,
       privateKey: HB_CLIENT_KEY,
-    });
+    } as any);
   } catch (e) {
     console.error("Failed to create mTLS client:", e);
   }
