@@ -89,7 +89,7 @@ serve(async (req: Request) => {
     if (req.method === "GET") return json({ ok: true, ...context });
 
     if (feedback.submitted_at) {
-      return json({ ok: true, alreadySubmitted: true, ...context });
+      return json({ ok: true, ...context, alreadySubmitted: true });
     }
 
     const overall = clampRating(payload.overall_rating);

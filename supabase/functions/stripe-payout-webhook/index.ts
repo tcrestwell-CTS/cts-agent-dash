@@ -61,9 +61,11 @@ function emptyBuckets(): Buckets {
 async function buildBuckets(payoutId: string): Promise<Buckets> {
   const buckets = emptyBuckets();
   let starting_after: string | undefined = undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let page: any;
 
   while (true) {
-    const page = await stripe.balanceTransactions.list({
+    page = await stripe.balanceTransactions.list({
       payout: payoutId,
       limit: 100,
       ...(starting_after ? { starting_after } : {}),

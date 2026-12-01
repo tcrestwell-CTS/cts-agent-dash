@@ -16,7 +16,7 @@ interface Attachment {
 interface EmailRequest {
   to: string;
   subject: string;
-  template: "welcome" | "booking_confirmation" | "itinerary" | "quote" | "trip_completed" | "agent_invitation" | "commission_override_approval" | "invoice" | "proposal_ready" | "loan_approval" | "eticket" | "custom";
+  template: "welcome" | "booking_confirmation" | "itinerary" | "quote" | "trip_completed" | "agent_invitation" | "commission_override_approval" | "invoice" | "proposal_ready" | "loan_approval" | "eticket" | "lead_assigned" | "custom";
   data?: Record<string, string>;
   customHtml?: string;
   clientId?: string;
@@ -88,8 +88,10 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Get branding settings
-    let branding: Record<string, unknown> | null = null;
-    let senderProfile: { agency_name?: string | null; full_name?: string | null; phone?: string | null; storefront_email?: string | null; storefront_logo_url?: string | null } | null = null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let branding: any = null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let senderProfile: any = null;
 
     if (userId) {
       const { data: brandingRow, error: brandingError } = await supabase
