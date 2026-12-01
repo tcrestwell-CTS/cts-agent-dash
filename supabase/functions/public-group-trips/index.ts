@@ -103,8 +103,10 @@ Deno.serve(async (req) => {
   if (slug) {
     const { data: trip } = await q.eq('public_slug', slug).maybeSingle();
     if (!trip) return json({ error: 'Trip not found' }, 404, 'no-store');
-    const [options, { data: branding }, { data: advisor }] = await Promise.all([
+    const [options, { data: items }, { data: branding }, { data: advisor }] = await Promise.all([
       cabinOptions(supabase, trip.id),
+      // Trip-level itinerary only (not tied to any individual booking); marketing fields only.
+      supabase.from('itinerary_items').select('day_number, title, description, sort_order').eq('trip_id', trip.id).is('booking_id', null).order('day_number').order('sort_order'),
       supabase.from('branding_settings').select('agency_name, phone, email_address').eq('user_id', trip.user_id).maybeSingle(),
       supabase.from('profiles').select('full_name, avatar_url, agency_name, clia_number, asta_number').eq('user_id', trip.user_id).maybeSingle(),
     ]);
@@ -119,9 +121,14 @@ Deno.serve(async (req) => {
         taxes_fees_per_person: trip.taxes_fees_per_person == null ? null : Number(trip.taxes_fees_per_person),
         final_payment_due: trip.final_payment_due,
         payment_flow: trip.group_payment_flow,
-        included: Array.isArray(trip.group_included_items) ? trip.group_included_items : [],
+        included: Array.isArray((content as any).inclusions) && (content as any).inclusions.length
+          ? (content as any).inclusions
+          : Array.isArray(trip.group_included_items) ? trip.group_included_items : [],
+        itinerary: (items ?? []).map((i: any) => ({ day: i.day_number, title: i.title, description: i.description })),
+        sections: Array.isArray((content as any).additional_sections)
+          ? (content as any).additional_sections.map((x: any) => ({ title: x.title, content: x.content })).filter((x: any) => x.title && x.content)
+          : [],
         terms: trip.group_terms,
-        faqs: Array.isArray((content as any).faqs) ? (content as any).faqs : [],
         gallery: Array.isArray((content as any).feature_images) ? (content as any).feature_images : [],
         cabin_options: options,
         host: advisor
