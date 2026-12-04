@@ -26,7 +26,16 @@ function load(): boolean {
   s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
   document.head.appendChild(s);
   w.gtag("js", new Date());
-  w.gtag("config", GA_ID, { send_page_view: false, linker: { domains: LINKER_DOMAINS, accept_incoming: true } });
+  const cfg: Record<string, unknown> = { send_page_view: false, linker: { domains: LINKER_DOMAINS, accept_incoming: true } };
+  // Label internal testing and non-production traffic so a GA4 "Internal traffic" rule (traffic_type = internal) can filter it.
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("cts_internal") === "1") localStorage.setItem("cts_internal", "1");
+    if (q.get("cts_internal") === "0") localStorage.removeItem("cts_internal");
+    const prod = /(^|\.)crestwelltravels\.com$/.test(window.location.hostname);
+    if (localStorage.getItem("cts_internal") === "1" || !prod) cfg.traffic_type = "internal";
+  } catch { /* storage unavailable: leave unlabelled */ }
+  w.gtag("config", GA_ID, cfg);
   return true;
 }
 
