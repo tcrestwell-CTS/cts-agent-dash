@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { trackPageView, track } from "@/lib/analytics";
+import { trackPageView, track, trackRegistrationOnce } from "@/lib/analytics";
 import crestwellLogo from "@/assets/CTN-Logo.png";
 import { Link, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -329,6 +329,9 @@ export default function GroupLanding() {
       setPayUrl(result.payUrl || null);
       setReservationUrl(result.reservationUrl || null);
       setDepositDue(Number(result.depositAmount || 0));
+      if (result.success === true && result.subTripId && data?.trip.id) {
+        void trackRegistrationOnce(result.subTripId, { trip_id: data.trip.id, trip_name: data.trip.trip_name });
+      }
       setSubmitted(true);
 
     } catch {

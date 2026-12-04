@@ -1,4 +1,7 @@
 # Project Architecture Rules
+- Extend only `src/lib/analytics.ts` for CTS GA4: confirmed registration IDs and succeeded live PaymentIntent IDs deduplicate success events, consent gates every call, and authenticated CRM/nonproduction traffic is suppressed so analytics never changes booking or payment outcomes.
+- Analytics consent uses the shared `src/lib/consent.ts` module and first-head Consent Mode defaults; the single global consent control owns choices and withdrawal so there is no parallel consent store.
+- Preserve the first stored acquisition campaign on repeat funnel submissions through the shared marketing-attribution helper; later submissions may update contact workflow details but not replace campaign history.
 - Manual supplier receipt confirmation updates only the linked payment flag; its locked database trigger adds the actual amount to the same-trip booking, and QBO never infers bookings from trip order.
 - Form-upload reads and deletes resolve ownership through the form ID path prefix and intake_forms.user_id, with role-checked staff exceptions; anonymous guest uploads have no reliable uploader identity.
 - Circle briefing reads require an assigned advisor or staff role; a valid login alone must not grant access.

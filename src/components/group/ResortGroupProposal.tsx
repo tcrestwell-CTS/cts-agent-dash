@@ -13,6 +13,7 @@ import { ChevronLeft, Images } from "lucide-react";
 import { money } from "@/lib/hawaiiProposal";
 import { CABIN_CLASSES, FLIGHT_CHOICES, WAMSLEY_PROPOSAL_CONFIG, type ResortGroupProposalConfig } from "@/lib/resortGroupProposal";
 import { toast } from "sonner";
+import { trackLeadOnce } from "@/lib/analytics";
 
 export function ResortGroupProposal({ token, data }: { token: string; data: any }) {
   const config = (data.trip.group_landing_content?.proposal_config || WAMSLEY_PROPOSAL_CONFIG) as ResortGroupProposalConfig;
@@ -57,6 +58,9 @@ export function ResortGroupProposal({ token, data }: { token: string; data: any 
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || "Unable to submit selections");
+      if (result.success === true && result.proposalSelectionId) {
+        void trackLeadOnce(result.proposalSelectionId, { form_type: "resort_proposal", trip_id: data.trip.id });
+      }
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {

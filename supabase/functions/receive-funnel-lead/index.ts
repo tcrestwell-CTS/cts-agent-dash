@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { firstCampaignPatch } from "../_shared/marketing-attribution.ts";
 
 const ALLOWED_ORIGINS = [
   "https://cts-funnels.vercel.app",
@@ -55,7 +56,7 @@ Deno.serve(async (req) => {
   // 1. Check for active duplicate by email
   const { data: existing, error: lookupErr } = await supabase
     .from("quote_requests")
-    .select("id, status")
+    .select("id, status, utm_source, utm_medium, utm_campaign")
     .ilike("email", email)
     .not("status", "in", "(booked,closed)")
     .order("created_at", { ascending: false })
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
   if (body.utm_campaign) utmPatch.utm_campaign = body.utm_campaign;
 
   if (existing) {
-    const updatePayload: Record<string, any> = { ...utmPatch };
+    const updatePayload: Record<string, any> = firstCampaignPatch(existing, utmPatch);
     if (body.message) updatePayload.message = body.message;
     if (body.funnel_id) updatePayload.funnel_id = body.funnel_id;
     if (body.funnel_name) updatePayload.funnel_name = body.funnel_name;

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { buildPaymentSchedule, finalPaymentDate, type PaymentPreference, type ScheduledPayment } from "@/lib/groupPaymentSchedule";
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
+import { loadStripe, type Stripe, type PaymentIntent } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +24,7 @@ import { Minus, Plus, Check, ChevronLeft, ChevronRight, Accessibility, Loader2, 
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { parseLocalDate } from "@/lib/utils";
-import { track, trackPageView, trackPurchaseOnce } from "@/lib/analytics";
+import { track, trackPageView, trackRegistrationOnce, trackSuccessfulPayment } from "@/lib/analytics";
 import { STRIPE_PUBLISHABLE_KEY } from "@/lib/stripePublishableKey";
 import { money, quoteBooking, childrenShareRoom, roomFitsOption, type CabinOptionPricing, type Quote, type RoomInput } from "@/lib/groupPricing";
 
@@ -105,7 +105,7 @@ function ProgressBar({ step, onJump, labels = STEPS }: { step: StepIndex; onJump
 }
 
 // ─── Payment step ───────────────────────────────────────────────────────────
-function PayForm({ depositCents, currency, onPaid }: { depositCents: number; currency: string; onPaid: (status: string) => void }) {
+function PayForm({ depositCents, currency, onPaid }: { depositCents: number; currency: string; onPaid: (payment: PaymentIntent) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const [busy, setBusy] = useState(false);
@@ -116,7 +116,7 @@ function PayForm({ depositCents, currency, onPaid }: { depositCents: number; cur
     const { error, paymentIntent } = await stripe.confirmPayment({ elements, redirect: "if_required" });
     setBusy(false);
     if (error) { toast.error(error.message ?? "Payment failed"); return; }
-    if (paymentIntent && (paymentIntent.status === "succeeded" || paymentIntent.status === "processing")) onPaid(paymentIntent.status);
+    if (paymentIntent && (paymentIntent.status === "succeeded" || paymentIntent.status === "processing")) onPaid(paymentIntent);
   };
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -228,7 +228,9 @@ export default function GroupBooking() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not start your booking");
       // Registration succeeded: the server created the booking/reservation record before responding.
-      track("sign_up", { method: "group_trip", form_type: "trip_registration", trip_id: cfg.trip.id, trip_name: cfg.trip.trip_name, departure_date: cfg.trip.depart_date || undefined, currency });
+      if (data.ok === true && data.group_booking_id) {
+        void trackRegistrationOnce(data.group_booking_id, { trip_id: cfg.trip.id, trip_name: cfg.trip.trip_name, departure_date: cfg.trip.depart_date || undefined, currency });
+      }
       if (data.flow === "cc_auth") {
         track("begin_checkout", { currency, trip_id: cfg.trip.id, trip_name: cfg.trip.trip_name, departure_date: cfg.trip.depart_date || undefined, payment_type: "reservation", items: [{ item_id: token, item_name: cfg.trip.trip_name, item_category: "group_trip_reservation" }] });
         setReservation({ booking_ref: data.booking_ref, authorization_url: data.authorization_url, schedule: data.schedule, payment_preference: data.payment_preference });
@@ -611,19 +613,14 @@ export default function GroupBooking() {
                 {!stripePromise
                   ? <p className="text-sm text-destructive">Online payment isn't configured yet. Your advisor will contact you at {contact.email} to collect the deposit.</p>
                   : <Elements stripe={stripePromise} options={{ clientSecret: booking.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: primary } } }}>
-                      <PayForm depositCents={booking.deposit_cents} currency={currency} onPaid={(status) => {
-                        // Count a purchase only once Stripe reports the deposit as succeeded (not still processing)
-                        if (status === "succeeded") {
-                          trackPurchaseOnce(booking.booking_ref, {
-                            value: booking.deposit_cents / 100,
-                            currency,
+                      <PayForm depositCents={booking.deposit_cents} currency={currency} onPaid={(payment) => {
+                          void trackSuccessfulPayment(payment, {
                             payment_type: "deposit",
                             trip_id: trip.id,
                             trip_name: trip.trip_name,
                             departure_date: trip.depart_date || undefined,
                             items: [{ item_id: token, item_name: trip.trip_name, item_category: "group_trip_deposit" }],
                           });
-                        }
                         setStep(6);
                       }} />
                     </Elements>}

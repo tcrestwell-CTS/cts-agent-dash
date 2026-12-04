@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { HAWAII_PROPOSAL_CONFIG, type HawaiiProposalConfig, money } from "@/lib/hawaiiProposal";
 import { toast } from "sonner";
+import { trackLeadOnce } from "@/lib/analytics";
 
 interface HawaiiProposalProps {
   token: string;
@@ -81,6 +82,9 @@ export function HawaiiProposal({ token, data }: HawaiiProposalProps) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Unable to submit selections");
+      if (result.success === true && result.proposalSelectionId) {
+        void trackLeadOnce(result.proposalSelectionId, { form_type: "hawaii_proposal", trip_id: data.trip.id });
+      }
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {

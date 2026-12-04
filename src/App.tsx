@@ -17,6 +17,7 @@ import { PortalProtectedRoute } from "@/components/client/PortalProtectedRoute";
 import { PortalLayout } from "@/components/client/PortalLayout";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { AgentChatWidget } from "@/components/chat/AgentChatWidget";
+import { AnalyticsConsent, AnalyticsPrivacy } from "@/components/AnalyticsConsent";
 
 // ─── Lazy-loaded Agent Pages ──────────────────────────────────────────────────
 // These are only loaded when the user navigates to that route,
@@ -202,6 +203,7 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter>
+            <div id="app-experience" className="contents">
             <ScrollToTop />
             {/* Suspense wraps all routes so lazy-loaded pages show a fallback */}
             <Suspense fallback={<PageLoader />}>
@@ -310,6 +312,7 @@ const App = () => (
                 <Route path="/authorize/:token" element={<CCAuthorize />} />
                 <Route path="/proposal/:token" element={<ProposalView />} />
                 <Route path="/payment-success" element={<PaymentSuccess />} />
+                <Route path="/privacy" element={<AnalyticsPrivacy />} />
                 {/* Public token-gated pay page used by branded advisor payment links */}
                 <Route path="/pay" element={<SecurePay />} />
                 <Route path="/payment" element={<SecurePay />} />
@@ -357,6 +360,8 @@ const App = () => (
               </Routes>
             </Suspense>
             <AgentChatWidget />
+            </div>
+            <AnalyticsConsent />
           </BrowserRouter>
         </PortalAuthProvider>
       </AuthProvider>

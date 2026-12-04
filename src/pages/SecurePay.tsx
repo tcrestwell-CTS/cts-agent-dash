@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { loadStripe } from "@stripe/stripe-js";
+import { loadStripe, type PaymentIntent } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Loader2, ShieldCheck, AlertTriangle, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { STRIPE_PUBLISHABLE_KEY } from "@/lib/stripePublishableKey";
+import { trackPageView, trackSuccessfulPayment } from "@/lib/analytics";
 
 const stripePromise = loadStripe(STRIPE_PUBLISHABLE_KEY);
 
@@ -66,7 +67,7 @@ function PayForm({
   name,
   email,
 }: {
-  onPaid: () => void;
+  onPaid: (payment: PaymentIntent) => void;
   amount: number;
   name?: string | null;
   email?: string | null;
@@ -98,7 +99,7 @@ function PayForm({
       return;
     }
     if (paymentIntent && ["succeeded", "processing"].includes(paymentIntent.status)) {
-      onPaid();
+      onPaid(paymentIntent);
     }
   }
 
@@ -171,6 +172,7 @@ function PayForm({
 
 
 export default function SecurePay() {
+  useEffect(() => { void trackPageView(); }, []);
   const payload = useMemo(() => decodePayload(window.location.search), []);
   const token = payload.token || "";
   const [loading, setLoading] = useState(true);
@@ -406,7 +408,12 @@ export default function SecurePay() {
                   amount={confirmedAmount}
                   name={link?.client_name}
                   email={email}
-                  onPaid={() => setPaid(true)}
+                  onPaid={(payment) => {
+                    void trackSuccessfulPayment(payment, {
+                      payment_type: link?.trip_payment_id ? "trip_installment" : "deposit",
+                    });
+                    setPaid(true);
+                  }}
                 />
 
               </Elements>

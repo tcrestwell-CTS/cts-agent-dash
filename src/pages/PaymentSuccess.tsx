@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { trackSuccessfulPayment } from "@/lib/analytics";
 
 export default function PaymentSuccess() {
   const [searchParams] = useSearchParams();
@@ -29,6 +30,7 @@ export default function PaymentSuccess() {
         });
         if (error) throw error;
         if (data?.paid) {
+          if (data.analyticsPayment) void trackSuccessfulPayment(data.analyticsPayment, { payment_type: "booking_payment" });
           setStatus("success");
           setReceiptUrl(data.receiptUrl || null);
         } else {

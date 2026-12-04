@@ -322,6 +322,10 @@ serve(async (req) => {
       status: session.payment_status,
       paid: session.payment_status === "paid",
       receiptUrl,
+      // Only verified paid Checkout sessions; no customer data or credentials.
+      analyticsPayment: session.payment_status === "paid" && typeof session.payment_intent === "string"
+        ? { id: session.payment_intent, status: "succeeded", amount: session.amount_total, currency: session.currency, livemode: session.livemode }
+        : null,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
