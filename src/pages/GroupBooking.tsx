@@ -227,14 +227,16 @@ export default function GroupBooking() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not start your booking");
+      // Registration succeeded: the server created the booking/reservation record before responding.
+      track("sign_up", { method: "group_trip", form_type: "trip_registration", trip_id: cfg.trip.id, trip_name: cfg.trip.trip_name, departure_date: cfg.trip.depart_date || undefined, currency });
       if (data.flow === "cc_auth") {
-        track("begin_checkout", { currency, items: [{ item_id: token, item_name: cfg.trip.trip_name, item_category: "group_trip_reservation" }] });
+        track("begin_checkout", { currency, trip_id: cfg.trip.id, trip_name: cfg.trip.trip_name, departure_date: cfg.trip.depart_date || undefined, payment_type: "reservation", items: [{ item_id: token, item_name: cfg.trip.trip_name, item_category: "group_trip_reservation" }] });
         setReservation({ booking_ref: data.booking_ref, authorization_url: data.authorization_url, schedule: data.schedule, payment_preference: data.payment_preference });
         setStep(6);
         return;
       }
       setBooking({ clientSecret: data.clientSecret, deposit_cents: data.deposit_cents, booking_ref: data.booking_ref });
-      track("begin_checkout", { value: data.deposit_cents / 100, currency, items: [{ item_id: token, item_name: cfg.trip.trip_name, item_category: "group_trip_deposit" }] });
+      track("begin_checkout", { value: data.deposit_cents / 100, currency, trip_id: cfg.trip.id, trip_name: cfg.trip.trip_name, departure_date: cfg.trip.depart_date || undefined, payment_type: "deposit", items: [{ item_id: token, item_name: cfg.trip.trip_name, item_category: "group_trip_deposit" }] });
       setStep(5);
     } catch (e: any) {
       toast.error(e.message);
@@ -615,6 +617,10 @@ export default function GroupBooking() {
                           trackPurchaseOnce(booking.booking_ref, {
                             value: booking.deposit_cents / 100,
                             currency,
+                            payment_type: "deposit",
+                            trip_id: trip.id,
+                            trip_name: trip.trip_name,
+                            departure_date: trip.depart_date || undefined,
                             items: [{ item_id: token, item_name: trip.trip_name, item_category: "group_trip_deposit" }],
                           });
                         }
