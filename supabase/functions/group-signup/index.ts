@@ -492,7 +492,31 @@ Deno.serve(async (req) => {
         const nights = Number(date.nights) || 3;
         const normalizedEmail = email.toLowerCase().trim();
         const travelerName = guestNames[0];
-        const { data: existingClient } = await supabaseAdmin.from("clients").select("id").eq("user_id", parentTrip.user_id).eq("email", normalizedEmail).maybeSingle();
+        let { data: existingClient } = await supabaseAdmin.from("clients").select("id").eq("user_id", parentTrip.user_id).eq("email", normalizedEmail).maybeSingle();
+        const nameParts = travelerName.trim().split(/\s+/);
+        const resortFirst = nameParts[0] || travelerName;
+        const resortLast = nameParts.slice(1).join(" ") || null;
+        if (!existingClient) {
+          const { data: newClient, error: newClientErr } = await supabaseAdmin.from("clients").insert({
+            user_id: parentTrip.user_id, name: travelerName, first_name: resortFirst, last_name: resortLast,
+            email: normalizedEmail, phone: clean(phone, 40) || null, status: "active", lead_source: "group_landing",
+          }).select("id").single();
+          if (newClientErr || !newClient) { console.error("Failed to create client:", newClientErr); return json({ error: "Unable to save your selections" }, 500); }
+          existingClient = newClient;
+        }
+        const { data: resortSubTrip, error: resortSubErr } = await supabaseAdmin.from("trips").insert({
+          user_id: parentTrip.user_id, parent_trip_id: parentTrip.id, trip_name: `${parentTrip.trip_name} — ${travelerName}`,
+          destination: parentTrip.destination, depart_date: date.checkIn || parentTrip.depart_date, return_date: date.checkOut || parentTrip.return_date,
+          trip_type: "regular", status: "inbound", client_id: existingClient!.id, cover_image_url: parentTrip.cover_image_url,
+          notes: `Room request: ${date.label}, ${room.name}, ${guests} guest(s): ${guestNames.join(", ")}`,
+        }).select("id").single();
+        if (resortSubErr || !resortSubTrip) { console.error("Failed to create sub-trip:", resortSubErr); return json({ error: "Unable to save your selections" }, 500); }
+        const { error: resortSignupErr } = await supabaseAdmin.from("group_signups").insert({
+          trip_id: parentTrip.id, sub_trip_id: resortSubTrip.id, first_name: resortFirst, last_name: resortLast,
+          email: normalizedEmail, phone: clean(phone, 40) || null, number_of_travelers: guests,
+          notes: `${date.label} | ${room.name}`, status: "confirmed",
+        });
+        if (resortSignupErr) console.error("Failed to record signup:", resortSignupErr);
         const { data: proposal, error: proposalError } = await supabaseAdmin.from("group_proposal_selections").insert({
           trip_id: parentTrip.id, user_id: parentTrip.user_id, client_id: existingClient?.id || null,
           traveler_name: travelerName, second_traveler_name: guestNames.slice(1).join(", ") || null,
