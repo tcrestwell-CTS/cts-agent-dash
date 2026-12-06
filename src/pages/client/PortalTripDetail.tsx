@@ -837,7 +837,7 @@ export default function PortalTripDetail() {
                 const bookingSelections = (lineSelectionsData?.selections || []).filter(
                   (s: any) => s.booking_id === b.id
                 );
-                const pendingDepositPayment = orderPortalPayments(payments).find(
+                const pendingDepositPayment = orderPortalPayments(payments as any[]).find(
                   (p: any) => p.status === "pending" && (p.payment_type === "deposit" || p.payment_type === "payment")
                 );
                 return (
