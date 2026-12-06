@@ -22,6 +22,7 @@ import { PaymentAgreementStep } from "@/components/client/PaymentAgreementStep";
 import { buildAffirmVcnCheckoutData } from "@/lib/affirmCheckout";
 import { orderPortalPayments } from "@/lib/portalPaymentOrder";
 import { getPortalAuthHeaders } from "@/lib/portalAuthHeaders";
+import { parseLocalDate } from "@/lib/utils";
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive"; icon: any; className: string }> = {
   paid: { label: "Paid", variant: "default", icon: CheckCircle2, className: "bg-success/10 text-success border-success/30" },
@@ -344,7 +345,7 @@ export default function PortalPayments() {
                     <span className="text-xs text-muted-foreground">· {p.trip_name}</span>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {p.due_date ? `Due ${format(new Date(p.due_date), "MMM d, yyyy")}` : "Due date pending"}
+                    {p.due_date ? `Due ${format(parseLocalDate(p.due_date), "MMM d, yyyy")}` : "Due date pending"}
                   </p>
                   {p.details && <p className="text-xs text-muted-foreground">{p.details}</p>}
                   {(p as any).payer_name && (

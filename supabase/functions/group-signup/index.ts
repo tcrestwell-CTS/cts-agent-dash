@@ -3,7 +3,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-
 import { resolveAgentBranding } from "../_shared/agent-branding.ts";
 import { sendGroupEventEmails } from "../_shared/group-emails.ts";
 import { escapeHtml } from "../_shared/rentalEmail.ts";
-import { buildResortBooking } from "./resort-booking.ts";
+import { buildResortBooking, buildResortPaymentSchedule } from "./resort-booking.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -459,7 +459,7 @@ Deno.serve(async (req) => {
       // Find the parent trip
       const { data: parentTrip, error: tripErr } = await supabaseAdmin
         .from("trips")
-        .select("id, user_id, trip_name, destination, depart_date, return_date, trip_type, group_landing_enabled, cover_image_url, total_gross_sales, group_landing_content")
+        .select("id, user_id, trip_name, destination, depart_date, return_date, trip_type, group_landing_enabled, cover_image_url, total_gross_sales, group_landing_content, deposit_required, deposit_amount, payment_mode, final_payment_due")
         .eq("share_token", signupToken)
         .eq("trip_type", "group")
         .single();
@@ -505,10 +505,13 @@ Deno.serve(async (req) => {
           if (newClientErr || !newClient) { console.error("Failed to create client:", newClientErr); return json({ error: "Unable to save your selections" }, 500); }
           existingClient = newClient;
         }
+        const configuredDeposit = parentTrip.deposit_required ? Number(parentTrip.deposit_amount || 0) * guests : 0;
         const { data: resortSubTrip, error: resortSubErr } = await supabaseAdmin.from("trips").insert({
           user_id: parentTrip.user_id, parent_trip_id: parentTrip.id, trip_name: `${parentTrip.trip_name} — ${travelerName}`,
           destination: parentTrip.destination, depart_date: date.checkIn || parentTrip.depart_date, return_date: date.checkOut || parentTrip.return_date,
           trip_type: "regular", status: "inbound", client_id: existingClient!.id, cover_image_url: parentTrip.cover_image_url,
+          deposit_required: configuredDeposit > 0, deposit_amount: configuredDeposit, payment_mode: parentTrip.payment_mode || "deposit_balance",
+          final_payment_due: parentTrip.final_payment_due || null,
           notes: `Room request: ${date.label}, ${room.name}, ${guests} guest(s): ${guestNames.join(", ")}`,
         }).select("id").single();
         if (resortSubErr || !resortSubTrip) { console.error("Failed to create sub-trip:", resortSubErr); return json({ error: "Unable to save your selections" }, 500); }
@@ -576,6 +579,33 @@ Deno.serve(async (req) => {
           p_force_recalc: false,
         });
         if (resortMarginErr) console.error("Failed to calculate imported resort margin:", resortMarginErr);
+
+        const depositDueDate = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
+        const resortPayments = buildResortPaymentSchedule({
+          quotedTotal: knownPrice,
+          depositRequired: configuredDeposit > 0,
+          depositAmount: configuredDeposit,
+          depositDueDate,
+          finalPaymentDueDate: parentTrip.final_payment_due || date.checkIn || parentTrip.depart_date,
+        });
+        if (resortPayments.length > 0) {
+          const { error: resortPaymentsErr } = await supabaseAdmin.from("trip_payments").insert(
+            resortPayments.map((payment) => ({
+              ...payment,
+              trip_id: resortSubTrip.id,
+              booking_id: resortBooking.id,
+              user_id: parentTrip.user_id,
+              status: "pending",
+              payer_name: travelerName,
+              payer_email: normalizedEmail,
+            })),
+          );
+          if (resortPaymentsErr) {
+            console.error("Failed to create resort payment schedule:", resortPaymentsErr);
+            return json({ error: "Unable to create your payment schedule" }, 500);
+          }
+        }
+
         const { error: resortLinkErr } = await supabaseAdmin.from("group_proposal_selections").update({
           booking_status: "created",
           optional_upgrades: { ...selectionMetadata, sub_trip_id: resortSubTrip.id, booking_id: resortBooking.id },

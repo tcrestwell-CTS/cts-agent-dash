@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildResortBooking } from "../../supabase/functions/group-signup/resort-booking";
+import { buildResortBooking, buildResortPaymentSchedule } from "../../supabase/functions/group-signup/resort-booking";
 
 const selection = {
   userId: "agent-1",
@@ -45,5 +45,34 @@ describe("resort proposal booking import", () => {
   it("rejects invalid prices", () => {
     expect(() => buildResortBooking({ ...selection, quotedTotal: -1 })).toThrow("Invalid resort selection total");
     expect(() => buildResortBooking({ ...selection, quotedTotal: Number.NaN })).toThrow("Invalid resort selection total");
+  });
+
+  it("puts the configured $735.50 deposit before the $2,206.50 balance", () => {
+    const payments = buildResortPaymentSchedule({
+      quotedTotal: 2942,
+      depositRequired: true,
+      depositAmount: 735.50,
+      depositDueDate: "2026-12-13",
+      finalPaymentDueDate: "2027-03-18",
+    });
+
+    expect(payments).toEqual([
+      { amount: 735.50, due_date: "2026-12-13", payment_type: "deposit", details: "Room request deposit" },
+      { amount: 2206.50, due_date: "2027-03-18", payment_type: "final_balance", details: "Remaining balance after deposit" },
+    ]);
+  });
+
+  it("keeps one full balance when no deposit is configured", () => {
+    const payments = buildResortPaymentSchedule({
+      quotedTotal: 2942,
+      depositRequired: false,
+      depositAmount: 0,
+      depositDueDate: "2026-12-13",
+      finalPaymentDueDate: "2027-03-18",
+    });
+
+    expect(payments).toEqual([
+      { amount: 2942, due_date: "2027-03-18", payment_type: "final_balance", details: "Room balance" },
+    ]);
   });
 });

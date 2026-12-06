@@ -1022,7 +1022,7 @@ export default function PortalTripDetail() {
                     <div className="space-y-0.5">
                       <p className="font-medium">{typeLabel}</p>
                       <p className="text-sm text-muted-foreground">
-                        {p.due_date ? format(new Date(p.due_date), "MMM d, yyyy") : format(new Date(p.payment_date), "MMM d, yyyy")}
+                        {p.due_date ? format(parseLocalDate(p.due_date), "MMM d, yyyy") : format(parseLocalDate(p.payment_date), "MMM d, yyyy")}
                       </p>
                       {p.details && <p className="text-xs text-muted-foreground">{p.details}</p>}
                       {isPaid && p.payment_method && (

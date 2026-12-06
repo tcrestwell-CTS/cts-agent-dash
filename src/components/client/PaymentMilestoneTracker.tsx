@@ -32,8 +32,8 @@ export function PaymentMilestoneTracker({ payments, totalCost }: PaymentMileston
   // Find next pending payment
   const nextPending = sorted.find(p => p.status === "pending");
   const nextDueDate = nextPending?.due_date;
-  const isOverdue = nextDueDate ? isPast(new Date(nextDueDate)) : false;
-  const daysTilDue = nextDueDate ? differenceInDays(new Date(nextDueDate), new Date()) : null;
+  const isOverdue = nextDueDate ? isPast(parseLocalDate(nextDueDate)) : false;
+  const daysTilDue = nextDueDate ? differenceInDays(parseLocalDate(nextDueDate), new Date()) : null;
   const isDueSoon = daysTilDue !== null && daysTilDue >= 0 && daysTilDue <= 14;
 
   // Urgency state
@@ -101,7 +101,7 @@ export function PaymentMilestoneTracker({ payments, totalCost }: PaymentMileston
           const isPaid = payment.status === "paid";
           const isPending = payment.status === "pending";
           const date = payment.due_date || payment.payment_date;
-          const paymentOverdue = isPending && payment.due_date && isPast(new Date(payment.due_date));
+          const paymentOverdue = isPending && payment.due_date && isPast(parseLocalDate(payment.due_date));
 
           return (
             <div key={payment.id} className="flex items-center gap-3">
