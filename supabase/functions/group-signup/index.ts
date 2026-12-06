@@ -3,6 +3,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-
 import { resolveAgentBranding } from "../_shared/agent-branding.ts";
 import { sendGroupEventEmails } from "../_shared/group-emails.ts";
 import { escapeHtml } from "../_shared/rentalEmail.ts";
+import { buildResortBooking } from "./resort-booking.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -517,6 +518,15 @@ Deno.serve(async (req) => {
           notes: `${date.label} | ${room.name}`, status: "confirmed",
         });
         if (resortSignupErr) console.error("Failed to record signup:", resortSignupErr);
+        const selectionMetadata = {
+          payment_preference: paymentPreference,
+          flight_choice: flightChoice,
+          departure_airport: airport || null,
+          cabin_class: flightChoice === "need_flights" ? cabinClass : null,
+          flight_notes: clean(body.flight_notes, 500) || null,
+          guest_names: guestNames,
+          price_known: knownPrice > 0,
+        };
         const { data: proposal, error: proposalError } = await supabaseAdmin.from("group_proposal_selections").insert({
           trip_id: parentTrip.id, user_id: parentTrip.user_id, client_id: existingClient?.id || null,
           traveler_name: travelerName, second_traveler_name: guestNames.slice(1).join(", ") || null,
@@ -527,7 +537,7 @@ Deno.serve(async (req) => {
           hotel_check_in: date.checkIn, hotel_check_out: date.checkOut, hotel_nights: nights,
           hotel_nightly_rate: knownPrice ? Math.round((knownPrice / nights) * 100) / 100 : 0, hotel_base_total: knownPrice, hotel_known_fees: 0,
           free_at_sea_selection: "not_applicable", excursions_selection: "not_applicable",
-          optional_upgrades: { payment_preference: paymentPreference, flight_choice: flightChoice, departure_airport: airport || null, cabin_class: flightChoice === "need_flights" ? cabinClass : null, flight_notes: clean(body.flight_notes, 500) || null, guest_names: guestNames, price_known: knownPrice > 0 },
+          optional_upgrades: selectionMetadata,
           estimated_known_total: knownPrice, quoted_total: knownPrice,
           confirmation_items: ["Room availability and shared-occupancy pricing", "Resort taxes and fees", "Cancellation and payment terms", "Airfare, if requested"],
           special_requests: clean(body.special_requests, 1500) || null, additional_comments: clean(body.additional_comments, 1500) || null,
@@ -535,6 +545,43 @@ Deno.serve(async (req) => {
           status: "advisor_review", booking_status: "not_created", payment_status: "not_requested",
         }).select("id").single();
         if (proposalError || !proposal) { console.error("Failed to save resort selection:", proposalError); return json({ error: "Unable to save your selections" }, 500); }
+
+        const { booking: resortBookingValues, marginLine } = buildResortBooking({
+          userId: parentTrip.user_id,
+          subTripId: resortSubTrip.id,
+          hotelName: config.hotel?.name || "Resort",
+          roomName: room.name,
+          dateLabel: date.label,
+          guestNames,
+          quotedTotal: knownPrice,
+        });
+        const { data: resortBooking, error: resortBookingErr } = await supabaseAdmin.from("bookings").insert(resortBookingValues).select("id").single();
+        if (resortBookingErr || !resortBooking) {
+          console.error("Failed to import resort booking:", resortBookingErr);
+          return json({ error: "Unable to import your reservation pricing" }, 500);
+        }
+        const { error: resortLineErr } = await supabaseAdmin.from("booking_margin_lines").insert({
+          ...marginLine,
+          booking_id: resortBooking.id,
+          user_id: parentTrip.user_id,
+        });
+        if (resortLineErr) {
+          console.error("Failed to import resort pricing line:", resortLineErr);
+          await supabaseAdmin.from("bookings").delete().eq("id", resortBooking.id);
+          return json({ error: "Unable to import your reservation pricing" }, 500);
+        }
+        const { error: resortMarginErr } = await supabaseAdmin.rpc("calculate_booking_margin", {
+          p_booking_id: resortBooking.id,
+          p_advisor_split: null,
+          p_force_recalc: false,
+        });
+        if (resortMarginErr) console.error("Failed to calculate imported resort margin:", resortMarginErr);
+        const { error: resortLinkErr } = await supabaseAdmin.from("group_proposal_selections").update({
+          booking_status: "created",
+          optional_upgrades: { ...selectionMetadata, sub_trip_id: resortSubTrip.id, booking_id: resortBooking.id },
+        }).eq("id", proposal.id);
+        if (resortLinkErr) console.error("Failed to link resort selection to reservation:", resortLinkErr);
+
         const flightLabel = flightChoice === "need_flights" ? `Flights needed from ${airport}` : flightChoice === "own_flights" ? "Booking own flights" : "Flights undecided";
         await supabaseAdmin.from("agent_notifications").insert({
           user_id: parentTrip.user_id, type: "group_proposal_review", trip_id: parentTrip.id,
@@ -554,7 +601,7 @@ Deno.serve(async (req) => {
             metadata: { source: "group-signup", trip_id: parentTrip.id, proposal_selection_id: proposal.id },
           });
         } catch (e) { console.error("Resort confirmation email failed:", e); }
-        return json({ success: true, proposalSelectionId: proposal.id, status: "advisor_review" });
+        return json({ success: true, proposalSelectionId: proposal.id, subTripId: resortSubTrip.id, bookingId: resortBooking.id, status: "advisor_review" });
       }
 
       if (action === "submit_proposal_selection") {
