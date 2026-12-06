@@ -1,5 +1,6 @@
 import { CheckCircle2, Circle, Clock, AlertTriangle } from "lucide-react";
 import { format, isPast, differenceInDays } from "date-fns";
+import { orderPortalPayments } from "@/lib/portalPaymentOrder";
 import { parseLocalDate } from "@/lib/utils";
 
 interface Payment {
@@ -19,11 +20,7 @@ interface PaymentMilestoneTrackerProps {
 export function PaymentMilestoneTracker({ payments, totalCost }: PaymentMilestoneTrackerProps) {
   if (payments.length === 0) return null;
 
-  const sorted = [...payments].sort((a, b) => {
-    const dateA = a.due_date || a.payment_date;
-    const dateB = b.due_date || b.payment_date;
-    return new Date(dateA).getTime() - new Date(dateB).getTime();
-  });
+  const sorted = orderPortalPayments(payments);
 
   const totalPaid = sorted
     .filter((p) => p.status === "paid")

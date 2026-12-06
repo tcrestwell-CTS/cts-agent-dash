@@ -27,6 +27,7 @@ import { ItineraryLocationTimeline } from "@/components/client/ItineraryLocation
 import { buildAffirmVcnCheckoutData } from "@/lib/affirmCheckout";
 import { ApprovalStatePanel } from "@/components/client/ApprovalStatePanel";
 import { BookingOptionsCard } from "@/components/client/BookingOptionsCard";
+import { orderPortalPayments } from "@/lib/portalPaymentOrder";
 import { SafeHtml } from "@/components/ui/rich-text-editor";
 
 const categoryIcons: Record<string, string> = {
@@ -836,7 +837,7 @@ export default function PortalTripDetail() {
                 const bookingSelections = (lineSelectionsData?.selections || []).filter(
                   (s: any) => s.booking_id === b.id
                 );
-                const pendingDepositPayment = payments.find(
+                const pendingDepositPayment = orderPortalPayments(payments).find(
                   (p: any) => p.status === "pending" && (p.payment_type === "deposit" || p.payment_type === "payment")
                 );
                 return (
@@ -994,7 +995,7 @@ export default function PortalTripDetail() {
                 return null;
               })()}
 
-              {payments.map((p: any) => {
+              {orderPortalPayments(payments).map((p: any) => {
                 const isPending = p.status === "pending";
                 const isPaid = p.status === "paid";
                 const statusIcon = isPaid ? CheckCircle2 : isPending ? Clock : p.status === "refunded" ? DollarSign : p.status === "cancelled" ? XCircle : CreditCard;

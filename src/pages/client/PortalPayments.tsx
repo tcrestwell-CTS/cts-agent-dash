@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { PaymentAgreementStep } from "@/components/client/PaymentAgreementStep";
 import { buildAffirmVcnCheckoutData } from "@/lib/affirmCheckout";
+import { orderPortalPayments } from "@/lib/portalPaymentOrder";
 import { getPortalAuthHeaders } from "@/lib/portalAuthHeaders";
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive"; icon: any; className: string }> = {
@@ -33,7 +34,7 @@ const statusConfig: Record<string, { label: string; variant: "default" | "second
 export default function PortalPayments() {
   const { data, isLoading, refetch } = usePortalPayments();
   const { session } = usePortalAuth();
-  const payments = data?.payments || [];
+  const payments = orderPortalPayments(data?.payments || []);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [showMethodDialog, setShowMethodDialog] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<any>(null);
