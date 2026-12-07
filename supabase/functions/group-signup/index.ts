@@ -505,7 +505,8 @@ Deno.serve(async (req) => {
           if (newClientErr || !newClient) { console.error("Failed to create client:", newClientErr); return json({ error: "Unable to save your selections" }, 500); }
           existingClient = newClient;
         }
-        const configuredDeposit = parentTrip.deposit_required ? Number(parentTrip.deposit_amount || 0) * guests : 0;
+        // Resort deposits are per room (one room per signup), not per guest.
+        const configuredDeposit = parentTrip.deposit_required ? Number(parentTrip.deposit_amount || 0) : 0;
         const { data: resortSubTrip, error: resortSubErr } = await supabaseAdmin.from("trips").insert({
           user_id: parentTrip.user_id, parent_trip_id: parentTrip.id, trip_name: `${parentTrip.trip_name} — ${travelerName}`,
           destination: parentTrip.destination, depart_date: date.checkIn || parentTrip.depart_date, return_date: date.checkOut || parentTrip.return_date,
