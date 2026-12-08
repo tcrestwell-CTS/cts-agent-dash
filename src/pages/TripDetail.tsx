@@ -467,6 +467,7 @@ const TripDetail = () => {
     pricing_visibility: (trip as any).pricing_visibility || "show_all",
     tags: (trip as any).tags || [],
     allow_pdf_downloads: (trip as any).allow_pdf_downloads || false,
+    allow_card_payment: (trip as any).allow_card_payment !== false,
     itinerary_style: (trip as any).itinerary_style || "vertical_list",
     deposit_required: (trip as any).deposit_required || false,
     deposit_amount: (trip as any).deposit_amount || 0,

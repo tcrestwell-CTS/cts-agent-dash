@@ -934,7 +934,7 @@ const handler = async (req: Request): Promise<Response> => {
       const allClientIds = await getAllClientIds();
       const [clientRes, ownTripsRes, companionTripIds4] = await Promise.all([
         supabase.from("clients").select("name, first_name, last_name, email, phone, address_line_1, address_city, address_state, address_zip_code, address_country").eq("id", clientId).single(),
-        supabase.from("trips").select("id, trip_name").in("client_id", allClientIds),
+        supabase.from("trips").select("id, trip_name, allow_card_payment").in("client_id", allClientIds),
         getCompanionTripIds(),
       ]);
 
@@ -950,19 +950,20 @@ const handler = async (req: Request): Promise<Response> => {
       }
 
       // Build trip name map
+      const cardAllowedMap: Record<string, boolean> = {};
       const tripNameMap: Record<string, string> = {};
       for (const t of ownTripsRes.data || []) {
-        tripNameMap[t.id] = t.trip_name;
+        tripNameMap[t.id] = t.trip_name; cardAllowedMap[t.id] = t.allow_card_payment !== false;
       }
       // Fetch companion trip names
       const missingIds = companionTripIds4.filter((id: string) => !tripNameMap[id]);
       if (missingIds.length > 0) {
         const { data: extraTrips } = await supabase
           .from("trips")
-          .select("id, trip_name")
+          .select("id, trip_name, allow_card_payment")
           .in("id", missingIds);
         for (const t of extraTrips || []) {
-          tripNameMap[t.id] = t.trip_name;
+          tripNameMap[t.id] = t.trip_name; cardAllowedMap[t.id] = t.allow_card_payment !== false;
         }
       }
 
@@ -975,6 +976,7 @@ const handler = async (req: Request): Promise<Response> => {
       const enrichedPayments = (payments || []).map((p: any) => ({
         ...p,
         trip_name: tripNameMap[p.trip_id] || "Trip",
+        allow_card_payment: cardAllowedMap[p.trip_id] !== false,
       }));
 
       // Outstanding balances: trips priced above what is already paid or scheduled.

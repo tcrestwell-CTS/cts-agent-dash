@@ -25,6 +25,7 @@ interface TripSettings {
   pricing_visibility: string;
   tags: string[];
   allow_pdf_downloads: boolean;
+  allow_card_payment?: boolean;
   itinerary_style: string;
   deposit_required: boolean;
   deposit_amount: number;
@@ -522,6 +523,19 @@ export function TripSettingsSidebar({
               checked={localSettings.allow_pdf_downloads}
               onCheckedChange={(v) => updateSetting("allow_pdf_downloads", v)}
             />
+          </div>
+
+          {/* Card payment option for client */}
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="allow-card-payment"
+              checked={localSettings.allow_card_payment !== false}
+              onCheckedChange={(v) => updateSetting("allow_card_payment", v === true)}
+            />
+            <div>
+              <Label htmlFor="allow-card-payment" className="text-sm font-medium">Offer "Pay with card" to client</Label>
+              <p className="text-xs text-muted-foreground">When unchecked, clients only see Affirm and sending their card to you.</p>
+            </div>
           </div>
 
           {/* Upgrade Notes */}

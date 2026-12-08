@@ -11859,6 +11859,7 @@ export type Database = {
       trips: {
         Row: {
           advisor_id: string | null
+          allow_card_payment: boolean
           allow_pdf_downloads: boolean
           approved_itinerary_id: string | null
           balance_due: number
@@ -11951,6 +11952,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           advisor_id?: never
+          allow_card_payment?: boolean
           allow_pdf_downloads?: boolean
           approved_itinerary_id?: string | null
           balance_due?: number
@@ -12042,6 +12044,7 @@ export type Database = {
         }
         Update: {
           advisor_id?: never
+          allow_card_payment?: boolean
           allow_pdf_downloads?: boolean
           approved_itinerary_id?: string | null
           balance_due?: number

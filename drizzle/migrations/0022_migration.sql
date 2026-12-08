@@ -1,0 +1,1 @@
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS allow_card_payment boolean NOT NULL DEFAULT true;

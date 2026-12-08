@@ -409,7 +409,8 @@ export default function PortalPayments() {
           </DialogHeader>
 
           <div className="space-y-3 mt-1">
-            {/* Option 1 — Card (recommended) */}
+            {/* Option 1 — Card (recommended), hidden when the advisor turned it off */}
+            {selectedPayment?.allow_card_payment !== false && (
             <button
               onClick={handleStripePayment}
               className="w-full text-left rounded-xl border-2 border-primary/40 bg-primary/5 hover:bg-primary/10 hover:border-primary transition-all p-4"
@@ -434,6 +435,7 @@ export default function PortalPayments() {
                 </div>
               </div>
             </button>
+            )}
 
             {/* Option 2 — Affirm financing */}
             <button
