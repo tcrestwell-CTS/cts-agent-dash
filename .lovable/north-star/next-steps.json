@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "run_id": "01a25380-65e8-7f3d-8912-863c0a937c66",
+  "refreshed_at": "2026-12-08T02:38:53.266282447Z",
+  "nudged_at": "2026-12-07T19:55:39.537Z",
+  "period": "1–8 Dec 2026",
+  "window": {
+    "from": "2026-12-01",
+    "to": "2026-12-08",
+    "visits": 78
+  },
+  "reports": [
+    "reports/User behaviour 2026-12-08.html"
+  ],
+  "steps": [
+    {
+      "id": "card-form-on-reservation-page",
+      "title": "Show the card form on the reservation page",
+      "status": "open",
+      "problem": "Reserved clients can't open their card form from their reservation",
+      "cause": "The reservation page offers Pay Deposit online instead of the card form, so clients can't sign the form their deposit needs.",
+      "kind": "change",
+      "target": {
+        "metric": "Trips set to booked each month",
+        "window_days": 30
+      },
+      "cta": "Show the card form there",
+      "change": "Swap Pay Deposit for the card form link until it's signed, so clients finish their deposit step.",
+      "message": "On my group trip reservation page, clients whose trip takes the deposit by signed card form see a Pay Deposit button instead of their card authorization form, and the button stays even after they sign the form. Show the card authorization form link there until it is signed, then show that their card was received. This is step card-form-on-reservation-page in .lovable/north-star/next-steps.json.",
+      "context": "From the code: the reservation email's 'View your reservation' link opens the traveler's reservation page, which shows a 'Pay Deposit' button with a live online pay link whenever the deposit is unpaid, whatever the trip's payment flow. On card-form trips the deposit stays unpaid until the advisor charges the signed card, so the button also stays after the client signs. The card form link only appears on the booking confirmation screen and in the reservation email. Visit data, 1–8 Dec 2026: 12 visits opened a group booking form; 0 visits looked automated."
+    },
+    {
+      "id": "card-form-reminder",
+      "title": "Remind reserved clients to sign their card form",
+      "status": "open",
+      "problem": "Reserved clients aren't reminded to sign their card form",
+      "cause": "No reminder brings a client back to an unsigned card form, so a reservation can sit without its deposit.",
+      "kind": "feature",
+      "target": {
+        "metric": "Trips set to booked each month",
+        "window_days": 30
+      },
+      "cta": "Remind unsigned card forms",
+      "change": "Email the form link a few days after reserving, until signed, so clients finish their deposit.",
+      "message": "Clients who reserve a group trip with the card form option get the card authorization link only once, in the reservation email, and nothing reminds them if they don't sign it. Send them a reminder email with their card form link a few days after reserving, and again before the form expires, stopping as soon as it is signed. Ask me how many days to wait before each reminder. This is step card-form-reminder in .lovable/north-star/next-steps.json.",
+      "context": "From the code: the reservation email is the only message that carries the card form link. The automatic payment reminders, when they run, treat the deposit as a payment due on the reservation day and send an online pay link instead of the card form, and they don't stop when the card is signed, since the deposit stays unpaid until the advisor charges it. Unsigned card forms expire after 30 days. A deposit authorized by card moves the trip toward booked. Visit data, 1–8 Dec 2026: 12 visits opened a group booking form; 0 visits looked automated."
+    },
+    {
+      "id": "booking-form-same-visit",
+      "lane": "measurement",
+      "title": "Open the booking form within the same visit",
+      "status": "open",
+      "why": "29 of 30 group trip page visits saw no other page.",
+      "problem": "You can't see which trip page visitors go on to the booking form",
+      "cause": "The Join button reloads the whole app to open the booking form, so it counts as a new visit.",
+      "kind": "change",
+      "cta": "Open the form in one visit",
+      "change": "Switch the trip page's Join button to open the booking form in place, so you see who goes on.",
+      "message": "Make the Join button on my group trip pages open the booking form without reloading the app: from 1 to 8 Dec, 29 of 30 group trip page visits saw no other page and 11 of the 12 booking form visits began on the form, so I can't see which trip pages lead to booking starts. This is next step booking-form-same-visit from reports/User behaviour 2026-12-08.html.",
+      "reports": [
+        "reports/User behaviour 2026-12-08.html"
+      ],
+      "journey_step": "Group trip page",
+      "context": "Visit data, 1–8 Dec 2026, 78 visits, 0 looked automated: 30 visits opened a group trip page and 29 of them saw no other page; 12 visits opened a group booking form and 11 began on it; 4 of those 12 pressed Continue on the form's first step (clicks wait for the cookie choice, so a minimum). From the code: the Join button on a group trip page opens the booking form with a full page load when the trip's booking form is turned on, which starts a new visit. Use the user-app-events skill to read the trip page to booking form path once it ships."
+    }
+  ]
+}
