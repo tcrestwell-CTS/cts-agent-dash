@@ -65,6 +65,24 @@ const fmt = (n: number) =>
 const fmtDate = (d: string | null | undefined) =>
   d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "—";
 
+
+function portalInstructionsHtml(origin: string, email: string, depositAmount: number) {
+  const url = `${origin}/client/login`;
+  const dep = depositAmount > 0 ? `your ${fmt(depositAmount)} deposit` : "any payments due";
+  return `<div style="margin:24px 0;padding:20px;border:1px solid #e5dcc3;border-radius:8px;background:#faf7ef;font-family:Arial,sans-serif;color:#172033">
+  <h2 style="font-family:Georgia,serif;margin:0 0 8px;font-size:20px">Your client portal</h2>
+  <p style="margin:0 0 12px">Review your reservation and pay ${dep} online in your Crestwell client portal.</p>
+  <ol style="margin:0 0 16px;padding-left:20px;line-height:1.6">
+    <li>Click <strong>Open My Client Portal</strong> below.</li>
+    <li>Choose <strong>Send me a magic link instead</strong> and enter <strong>${escapeHtml(email)}</strong> (the email you signed up with), or continue with Google.</li>
+    <li>Open the sign-in link we email you.</li>
+    <li>Go to <strong>My Trips</strong> to review your reservation details.</li>
+    <li>Go to <strong>Payments</strong>; your deposit is listed first. Click <strong>Pay</strong> to pay it securely.</li>
+  </ol>
+  <a href="${url}" style="background:#172033;color:#ffffff;padding:12px 28px;text-decoration:none;border-radius:6px;font-weight:700;display:inline-block">Open My Client Portal</a>
+</div>`;
+}
+
 function buildConfirmationEmail(opts: {
   brand: any;
   clientName: string;
@@ -622,7 +640,7 @@ Deno.serve(async (req) => {
         try {
           const brand = await resolveAgentBranding(supabaseAdmin, parentTrip.user_id);
           const rows = [["Dates", date.label], ["Resort", config.hotel?.name || ""], ["Room", room.name], ["Guests in room", guestNames.join(", ")], ["Flights", flightLabel], ["Room estimate", knownPrice ? fmt(knownPrice) : "Advisor to confirm"]];
-          const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#172033"><h1 style="font-family:Georgia,serif">Room request received</h1><p>Thank you! Your Crestwell advisor will confirm availability, final pricing and terms before anything is booked or charged.</p><table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:8px;border-bottom:1px solid #ddd">${k}</td><td style="padding:8px;border-bottom:1px solid #ddd;text-align:right"><strong>${escapeHtml(String(v))}</strong></td></tr>`).join("")}</table></div>`;
+          const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#172033"><h1 style="font-family:Georgia,serif">Room request received</h1><p>Thank you! Your reservation request is saved. Your Crestwell advisor will confirm availability and final pricing.</p><table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:8px;border-bottom:1px solid #ddd">${k}</td><td style="padding:8px;border-bottom:1px solid #ddd;text-align:right"><strong>${escapeHtml(String(v))}</strong></td></tr>`).join("")}</table>${portalInstructionsHtml(appOrigin(req), normalizedEmail, Number(resortPayments.find((p: any) => p.payment_type === "deposit")?.amount || 0))}</div>`;
           await sendGroupEventEmails({
             admin: supabaseAdmin, brand, apiKey: Deno.env.get("RESEND_API_KEY"), userId: parentTrip.user_id, eventId: proposal.id,
             template: "resort_proposal_review", clientId: existingClient?.id,
@@ -1260,7 +1278,7 @@ Deno.serve(async (req) => {
             payUrl: payUrl || groupUrl,
             reservationUrl,
             groupUrl,
-          });
+          }) + portalInstructionsHtml(origin, email.toLowerCase().trim(), depositAmount);
 
           await sendGroupEventEmails({
             admin: supabaseAdmin, brand, apiKey: Deno.env.get("RESEND_API_KEY"), userId: parentTrip.user_id, eventId: subTrip.id,
