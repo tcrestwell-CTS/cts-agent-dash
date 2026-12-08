@@ -260,9 +260,28 @@ Deno.serve(async (req) => {
         .filter((p: any) => p.status === "paid")
         .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
 
+      // Card-form trips: the deposit is charged from a signed card authorization,
+      // so offer the form (until signed) instead of an online pay link.
+      let cardAuth: { status: "pending" | "received"; url: string | null } | null = null;
+      if (depositPayment && depositPayment.status !== "paid" && booking?.id) {
+        const { data: tripFlow } = await supabaseAdmin.from("trips").select("group_payment_flow").eq("id", parentTrip.id).maybeSingle();
+        const { data: auth } = await supabaseAdmin
+          .from("cc_authorizations")
+          .select("status, access_token")
+          .eq("booking_id", booking.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (auth || tripFlow?.group_payment_flow === "cc_auth") {
+          cardAuth = auth?.status === "pending"
+            ? { status: "pending", url: `${appOrigin(req)}/authorize/${auth.access_token}` }
+            : auth?.status === "authorized" ? { status: "received", url: null } : { status: "pending", url: null };
+        }
+      }
+
       // Build a live pay link for the deposit, minting a secure link if needed.
       let payUrl: string | null = null;
-      if (depositPayment && depositPayment.status !== "paid") {
+      if (!cardAuth && depositPayment && depositPayment.status !== "paid") {
         const clientName = client?.name || "Traveler";
         const clientEmail = (client?.email || "").toLowerCase().trim();
         const ref = `TP-${depositPayment.id.slice(0, 8).toUpperCase()}`;
@@ -326,6 +345,7 @@ Deno.serve(async (req) => {
           payments: allPayments,
           totalPaid,
           payUrl,
+          cardAuth,
           branding,
           advisor,
         }),

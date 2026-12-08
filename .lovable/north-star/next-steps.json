@@ -16,7 +16,7 @@
     {
       "id": "card-form-on-reservation-page",
       "title": "Show the card form on the reservation page",
-      "status": "open",
+      "status": "done",
       "problem": "Reserved clients can't open their card form from their reservation",
       "cause": "The reservation page offers Pay Deposit online instead of the card form, so clients can't sign the form their deposit needs.",
       "kind": "change",
@@ -27,7 +27,8 @@
       "cta": "Show the card form there",
       "change": "Swap Pay Deposit for the card form link until it's signed, so clients finish their deposit step.",
       "message": "On my group trip reservation page, clients whose trip takes the deposit by signed card form see a Pay Deposit button instead of their card authorization form, and the button stays even after they sign the form. Show the card authorization form link there until it is signed, then show that their card was received. This is step card-form-on-reservation-page in .lovable/north-star/next-steps.json.",
-      "context": "From the code: the reservation email's 'View your reservation' link opens the traveler's reservation page, which shows a 'Pay Deposit' button with a live online pay link whenever the deposit is unpaid, whatever the trip's payment flow. On card-form trips the deposit stays unpaid until the advisor charges the signed card, so the button also stays after the client signs. The card form link only appears on the booking confirmation screen and in the reservation email. Visit data, 1–8 Dec 2026: 12 visits opened a group booking form; 0 visits looked automated."
+      "context": "From the code: the reservation email's 'View your reservation' link opens the traveler's reservation page, which shows a 'Pay Deposit' button with a live online pay link whenever the deposit is unpaid, whatever the trip's payment flow. On card-form trips the deposit stays unpaid until the advisor charges the signed card, so the button also stays after the client signs. The card form link only appears on the booking confirmation screen and in the reservation email. Visit data, 1–8 Dec 2026: 12 visits opened a group booking form; 0 visits looked automated.",
+      "date": "2026-12-08"
     },
     {
       "id": "card-form-reminder",

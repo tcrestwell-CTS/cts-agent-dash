@@ -66,6 +66,7 @@ interface ReservationData {
     due_date: string | null;
   } | null;
   payUrl: string | null;
+  cardAuth?: { status: "pending" | "received"; url: string | null } | null;
   branding: {
     agency_name: string | null;
     logo_url: string | null;
@@ -283,6 +284,26 @@ export default function GroupReservation() {
                   <CreditCard className="h-4 w-4 mr-2" />
                   Pay Deposit — {currency(data.depositPayment?.amount || 0)}
                 </Button>
+              )}
+              {!depositPaid && data.cardAuth?.status === "pending" && (
+                data.cardAuth.url ? (
+                  <Button
+                    className="w-full mt-5 text-white"
+                    style={{ backgroundColor: primaryColor }}
+                    onClick={() => window.open(data.cardAuth!.url!, "_blank", "noopener")}
+                  >
+                    <CreditCard className="h-4 w-4 mr-2" />
+                    Complete Card Authorization Form
+                  </Button>
+                ) : (
+                  <p className="mt-5 text-sm text-gray-600">Your advisor will send your card authorization form shortly.</p>
+                )
+              )}
+              {!depositPaid && data.cardAuth?.status === "received" && (
+                <div className="mt-5 flex items-start gap-2 text-green-700 bg-green-50 p-3 rounded-lg">
+                  <CheckCircle2 className="h-5 w-5 mt-0.5" />
+                  <span className="font-medium">Card authorization received — your advisor will process your {currency(data.depositPayment?.amount || 0)} deposit.</span>
+                </div>
               )}
               {depositPaid && (
                 <div className="mt-5 flex items-center gap-2 text-green-700 bg-green-50 p-3 rounded-lg">
