@@ -1553,32 +1553,34 @@ const handler = async (req: Request): Promise<Response> => {
       // 3. If CC-to-agent, auto-create a CC authorization and return access_token
       let ccAccessToken: string | null = null;
       if (method === "cc_to_agent") {
-        // Check for existing pending CC auth for this trip
-        const { data: existingAuth } = await supabase
-          .from("cc_authorizations")
-          .select("id, access_token")
-          .eq("user_id", tripCheck.user_id)
-          .eq("client_id", tripCheck.client_id)
-          .eq("status", "pending")
-          .limit(1)
-          .maybeSingle();
+        // Reuse a still-open form for this trip's bookings; otherwise create a fresh fillable one
+        const { data: tripBookings } = await supabase
+          .from("bookings")
+          .select("id")
+          .eq("trip_id", tripId)
+          .order("created_at", { ascending: true });
+        const bookingIds = (tripBookings || []).map((b: any) => b.id);
 
-        if (existingAuth) {
-          ccAccessToken = existingAuth.access_token;
-        } else {
-          // Find the first booking for this trip to link the CC auth
-          const { data: tripBookings } = await supabase
-            .from("bookings")
-            .select("id")
-            .eq("trip_id", tripId)
-            .limit(1);
+        if (bookingIds.length > 0) {
+          const nowIso = new Date().toISOString();
+          const { data: existingAuth } = await supabase
+            .from("cc_authorizations")
+            .select("id, access_token")
+            .in("booking_id", bookingIds)
+            .eq("client_id", tripCheck.client_id)
+            .eq("status", "pending")
+            .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
 
-          const bookingId = tripBookings?.[0]?.id;
-          if (bookingId) {
-            const { data: newAuth } = await supabase
+          if (existingAuth) {
+            ccAccessToken = existingAuth.access_token;
+          } else {
+            const { data: newAuth, error: authErr } = await supabase
               .from("cc_authorizations")
               .insert({
-                booking_id: bookingId,
+                booking_id: bookingIds[0],
                 client_id: tripCheck.client_id,
                 user_id: tripCheck.user_id,
                 authorization_amount: paymentAmount || 0,
@@ -1587,6 +1589,7 @@ const handler = async (req: Request): Promise<Response> => {
               })
               .select("access_token")
               .single();
+            if (authErr) console.error("cc auth create failed:", authErr);
             ccAccessToken = newAuth?.access_token || null;
           }
         }
