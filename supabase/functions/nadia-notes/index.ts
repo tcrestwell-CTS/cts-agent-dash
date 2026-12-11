@@ -86,6 +86,19 @@ Deno.serve(async (req) => {
     }
     if (!allowed) return json({ error: "You do not have access to this client" }, 403);
 
+    if (tripId) {
+      const { data: linkedTrip, error: tripError } = await supabaseAdmin
+        .from("trips")
+        .select("id")
+        .eq("id", tripId)
+        .eq("client_id", client.id)
+        .eq("user_id", client.user_id)
+        .maybeSingle();
+      if (tripError || !linkedTrip) {
+        return json({ error: "The selected trip does not belong to this client" }, 403);
+      }
+    }
+
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {

@@ -66,9 +66,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? 'sync_payment_method');
-    const returnUrl = typeof body.return_url === 'string' && body.return_url.startsWith('http')
-      ? body.return_url
-      : 'https://app.crestwelltravels.com/settings';
+    const returnUrl = 'https://app.crestwelltravels.com/settings';
 
     // ── Load (or create) the advisor's subscription row ──────────────────────
     const { data: existing } = await admin

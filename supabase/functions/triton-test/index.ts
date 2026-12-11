@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { requireInternalOrAdmin } from "../_shared/internal-auth.ts";
 
 serve(async (req) => {
+  const authorization = await requireInternalOrAdmin(req, {});
+  if (authorization instanceof Response) return authorization;
   const url = new URL(req.url);
   // Direct CruiseFeed probe: /probe?cruise_line=Royal%20Caribbean&region=Caribbean&departure_from=2026-12-01&departure_to=2026-12-31
   if (url.pathname.endsWith("/probe")) {

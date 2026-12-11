@@ -110,18 +110,13 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (clash) return json({ error: "That time was just booked. Please pick another." }, 409);
 
-      // Link to an existing client record when the email matches.
-      const { data: client } = await admin
-        .from("clients")
-        .select("id")
-        .ilike("email", email)
-        .maybeSingle();
+      // A public booking request cannot claim an existing CRM identity by email.
 
       const { data: created, error } = await admin
         .from("agent_meetings")
         .insert({
           user_id: profile.user_id,
-          client_id: client?.id ?? null,
+          client_id: null,
           contact_name: name,
           contact_email: email,
           contact_phone: body?.contact_phone ?? null,

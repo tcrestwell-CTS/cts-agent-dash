@@ -1,10 +1,12 @@
+import { getRequestUser, hasAnyRole, isInternalCaller } from "../_shared/internal-auth.ts";
+import { escapeHtml, safeHttpsUrl } from "../_shared/email-content.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "authorization, x-agent-secret, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 serve(async (req: Request) => {
@@ -13,40 +15,50 @@ serve(async (req: Request) => {
   }
 
   try {
-    const { record } = await req.json();
-    if (!record) {
-      return new Response(JSON.stringify({ error: "No record provided" }), {
-        status: 400,
+    const internal = isInternalCaller(req);
+    const user = internal ? null : await getRequestUser(req);
+    if (!internal && !user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const { record: supplied } = await req.json();
+    if (!supplied?.id) {
+      return new Response(JSON.stringify({ error: "Trip id required" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+    let query = supabase.from("trips").select("*").eq("id", supplied.id);
+    const staff = user ? await hasAnyRole(user.id, ["admin", "office_admin"]) : false;
+    if (user && !staff) query = query.eq("user_id", user.id);
+    const { data: record, error: tripError } = await query.single();
+    if (tripError || !record) {
+      return new Response(JSON.stringify({ error: "Trip not found" }), {
+        status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (record.status !== "completed" || record.post_trip_email_sent || !record.client_id) {
+      return new Response(JSON.stringify({ skipped: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-
     const tripId = record.id;
     const userId = record.user_id;
     const clientId = record.client_id;
-
-    if (!clientId) {
-      console.log("No client assigned to trip, skipping post-trip email");
-      return new Response(JSON.stringify({ skipped: true, reason: "no_client" }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
 
     // Get client details
     const { data: client, error: clientError } = await supabase
       .from("clients")
       .select("name, email, first_name, preferred_first_name")
       .eq("id", clientId)
+      .eq("user_id", userId)
       .single();
 
     if (clientError || !client?.email) {
-      console.log("Client not found or no email:", clientError);
+      console.log("Client not found or no email");
       // Mark as sent to avoid retries
       await supabase.from("trips").update({ post_trip_email_sent: true }).eq("id", tripId);
       return new Response(JSON.stringify({ skipped: true, reason: "no_client_email" }), {
@@ -64,11 +76,11 @@ serve(async (req: Request) => {
 
     const agencyName = branding?.agency_name || "Your Travel Agency";
     const tagline = branding?.tagline || "Your Journey, Our Passion";
-    const primaryColor = branding?.primary_color || "#0D7377";
-    const accentColor = branding?.accent_color || "#E8763A";
-    const logoUrl = branding?.logo_url || "";
+    const primaryColor = /^#[0-9a-f]{6}$/i.test(branding?.primary_color || "") ? branding!.primary_color : "#0D7377";
+    const accentColor = /^#[0-9a-f]{6}$/i.test(branding?.accent_color || "") ? branding!.accent_color : "#E8763A";
+    const logoUrl = escapeHtml(safeHttpsUrl(branding?.logo_url));
     const phone = branding?.phone || "";
-    const website = branding?.website || "";
+    const website = escapeHtml(safeHttpsUrl(branding?.website));
     const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
     const fromName = branding?.from_name || agencyName;
 
@@ -81,14 +93,14 @@ serve(async (req: Request) => {
     const clientPortalUrl = hasClientPath ? portalUrlBase : `${portalUrlBase}/client`;
 
     const logoHtml = logoUrl
-      ? `<img src="${logoUrl}" alt="${agencyName}" style="max-height: 60px; margin-bottom: 16px;" />`
+      ? `<img src="${logoUrl}" alt="${escapeHtml(String(agencyName))}" style="max-height: 60px; margin-bottom: 16px;" />`
       : "";
 
     const footerHtml = `
       <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb; text-align: center; color: #6b7280; font-size: 14px;">
-        <p style="margin: 0;">${agencyName}</p>
-        ${tagline ? `<p style="margin: 4px 0; font-style: italic;">${tagline}</p>` : ""}
-        ${phone ? `<p style="margin: 4px 0;">📞 ${phone}</p>` : ""}
+        <p style="margin: 0;">${escapeHtml(String(agencyName))}</p>
+        ${tagline ? `<p style="margin: 4px 0; font-style: italic;">${escapeHtml(String(tagline))}</p>` : ""}
+        ${phone ? `<p style="margin: 4px 0;">📞 ${escapeHtml(String(phone))}</p>` : ""}
         ${website ? `<p style="margin: 4px 0;"><a href="${website}" style="color: ${primaryColor};">${website}</a></p>` : ""}
         <p style="margin: 8px 0;"><a href="${clientPortalUrl}" style="color: ${primaryColor}; text-decoration: underline;">Access Your Client Portal</a></p>
       </div>
@@ -152,11 +164,11 @@ serve(async (req: Request) => {
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
         <div style="text-align: center; margin-bottom: 32px;">
           ${logoHtml}
-          <h1 style="color: ${primaryColor}; margin: 0;">${agencyName}</h1>
+          <h1 style="color: ${primaryColor}; margin: 0;">${escapeHtml(String(agencyName))}</h1>
         </div>
         <h2 style="color: #1f2937;">Welcome Back! 🎉</h2>
-        <p style="color: #4b5563; line-height: 1.6;">Dear ${clientName},</p>
-        <p style="color: #4b5563; line-height: 1.6;">We hope you had an incredible time in <strong>${destination}</strong>! It was a pleasure helping you plan <strong>${tripName}</strong>.</p>
+        <p style="color: #4b5563; line-height: 1.6;">Dear ${escapeHtml(String(clientName))},</p>
+        <p style="color: #4b5563; line-height: 1.6;">We hope you had an incredible time in <strong>${escapeHtml(String(destination))}</strong>! It was a pleasure helping you plan <strong>${escapeHtml(String(tripName))}</strong>.</p>
         
         ${surveyHtml}
 
@@ -165,7 +177,7 @@ serve(async (req: Request) => {
           <p style="color: #78350f; margin: 0;">Share our name with friends and family — and we'll take care of the rest. Your referrals mean the world to us.</p>
         </div>
 
-        <p style="color: #4b5563; line-height: 1.6;">Thank you for traveling with ${agencyName}. We can't wait to help plan your next adventure!</p>
+        <p style="color: #4b5563; line-height: 1.6;">Thank you for traveling with ${escapeHtml(String(agencyName))}. We can't wait to help plan your next adventure!</p>
         
         <div style="text-align: center; margin: 32px 0;">
           <a href="${website || clientPortalUrl}" style="background-color: ${primaryColor}; color: white; padding: 12px 32px; text-decoration: none; border-radius: 8px; display: inline-block; font-weight: 600;">Plan Your Next Trip</a>
@@ -186,7 +198,7 @@ serve(async (req: Request) => {
     });
 
     if (sendError) {
-      console.error("Error sending post-trip email:", sendError);
+      console.error("Error sending post-trip email");
       return new Response(JSON.stringify({ error: sendError.message }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -206,7 +218,7 @@ serve(async (req: Request) => {
       status: "sent",
     });
 
-    console.log(`Post-trip email sent to ${client.email} for trip ${tripId}`);
+    console.log("Post-trip email sent");
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,

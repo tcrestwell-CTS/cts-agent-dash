@@ -119,6 +119,7 @@ interface ReqBody {
   custom_subject?: string;
   custom_message?: string;
   preview?: boolean;
+  link_only?: boolean;
 }
 
 serve(async (req) => {
@@ -133,7 +134,6 @@ serve(async (req) => {
     }
 
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-    if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY not configured");
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const userClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -191,7 +191,7 @@ serve(async (req) => {
       .select("id, name, email")
       .eq("id", trip.client_id)
       .maybeSingle();
-    if (!client?.email) throw new Error("Client has no email on file");
+    if (!client?.email && !body.link_only) throw new Error("Client has no email on file");
 
     // Use the branding of the advisor who owns the trip/payment so the
     // client sees THEIR logo, not the host agency's.
@@ -205,6 +205,7 @@ serve(async (req) => {
 
     // Mint secure pay link
     let payUrl = `${SITE_URL}${PAY_PATH}`;
+    let secureLinkMinted = false;
     try {
       const tk = generateToken();
       const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -215,7 +216,7 @@ serve(async (req) => {
       const { data: agentProfile } = await supabase
         .from("profiles")
         .select("storefront_slug, storefront_enabled")
-        .eq("user_id", userId)
+        .eq("user_id", tp.user_id || userId)
         .single();
 
       const { error: linkErr } = await supabase.from("secure_links").insert({
@@ -230,10 +231,11 @@ serve(async (req) => {
         expires_at: expiresAt,
         single_use: false,
         active: true,
-        agent_user_id: userId,
+        agent_user_id: tp.user_id || userId,
         trip_payment_id: tp.id,
       });
       if (!linkErr) {
+        secureLinkMinted = true;
         const useAgentBranded = agentProfile?.storefront_enabled && agentProfile?.storefront_slug;
         const base = useAgentBranded
           ? `https://${agentProfile.storefront_slug}.crestwelltravels.com/pay`
@@ -244,6 +246,12 @@ serve(async (req) => {
       }
     } catch (e) {
       console.error("secure_link mint failed:", e);
+    }
+    if (!secureLinkMinted) throw new Error("Could not create a secure payment link");
+    if (body.link_only) {
+      return new Response(JSON.stringify({ ok: true, payUrl }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const html = buildHtml({
@@ -264,6 +272,7 @@ serve(async (req) => {
       });
     }
 
+    if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY not configured");
     const resend = new Resend(RESEND_API_KEY);
     const sendResp = await resend.emails.send({
       from: `${brandingRow?.agency_name || "Crestwell Travel Services"} <noreply@crestwellgetaways.com>`,

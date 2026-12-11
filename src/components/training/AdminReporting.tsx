@@ -7,6 +7,7 @@ import { useAllTrainingProgress } from "@/hooks/useTrainingProgress";
 import { useTrainingModulesV2 } from "@/hooks/useTrainingModulesV2";
 import { useTrainingPhases } from "@/hooks/useTrainingPhases";
 import { useTeamProfiles } from "@/hooks/useTeamProfiles";
+import { exportToCSV } from "@/lib/csvExport";
 
 export function AdminReporting() {
   const { data: allProgress } = useAllTrainingProgress();
@@ -64,16 +65,14 @@ export function AdminReporting() {
   const filteredAgents = filter === "all" ? agents : agents.filter(a => a.status === filter);
 
   const exportCSV = () => {
-    const headers = ["Agent", "Progress %", "Modules Completed", "Current Phase", "Last Active"];
-    const rows = filteredAgents.map(a => [a.name, `${a.pct}%`, `${a.completedModules}/${a.totalModules}`, a.currentPhase, a.lastActive ? new Date(a.lastActive).toLocaleDateString() : "Never"]);
-    const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "training-progress-report.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    const rows = filteredAgents.map(a => ({
+      agent: a.name,
+      progress: `${a.pct}%`,
+      modules_completed: `${a.completedModules}/${a.totalModules}`,
+      current_phase: a.currentPhase,
+      last_active: a.lastActive ? new Date(a.lastActive).toLocaleDateString() : "Never",
+    }));
+    exportToCSV(rows, "training-progress-report");
   };
 
   return (

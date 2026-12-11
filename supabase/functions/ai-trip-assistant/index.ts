@@ -1,4 +1,5 @@
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireInternalOrUser } from "../_shared/internal-auth.ts";
 
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
@@ -29,6 +30,14 @@ async function callAI(prompt: string) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  const authorization = await requireInternalOrUser(req, corsHeaders);
+  if (authorization instanceof Response) return authorization;
 
   try {
     const { type, destination, departDate, returnDate, activityTypes } = await req.json();

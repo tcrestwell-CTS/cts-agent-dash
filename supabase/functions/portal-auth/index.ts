@@ -135,6 +135,8 @@ const handler = async (req: Request): Promise<Response> => {
         });
       }
       if (action === "staff-reset-sessions") {
+        const { error: revokeError } = await supabaseAdmin.rpc("revoke_client_portal_access", { p_client_ids: allowed });
+        if (revokeError) throw revokeError;
         const { error } = await supabaseAdmin.from("client_portal_sessions").delete().in("client_id", allowed);
         if (error) throw error;
         return new Response(JSON.stringify({ success: true }), {
@@ -409,7 +411,7 @@ const handler = async (req: Request): Promise<Response> => {
 
       const { data: session } = await supabaseAdmin
         .from("client_portal_sessions")
-        .select("id, client_id, email, expires_at")
+        .select("id, client_id, email, expires_at, portal_access_version")
         .eq("token", token)
         .gt("expires_at", new Date().toISOString())
         .maybeSingle();
@@ -427,9 +429,14 @@ const handler = async (req: Request): Promise<Response> => {
 
       const { data: client } = await supabaseAdmin
         .from("clients")
-        .select("id, name, first_name, last_name, email, user_id")
+        .select("id, name, first_name, last_name, email, user_id, portal_access_version")
         .eq("id", session.client_id)
         .single();
+      if (!client || client.portal_access_version !== session.portal_access_version) {
+        return new Response(JSON.stringify({ error: "Portal access has been reset. Please request a new link." }), {
+          status: 401, headers: { ...headers, "Content-Type": "application/json" },
+        });
+      }
 
       return new Response(JSON.stringify({
         success: true,

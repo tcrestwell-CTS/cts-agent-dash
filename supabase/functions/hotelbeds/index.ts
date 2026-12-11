@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit, getClientIP } from "../_shared/rate-limiter.ts";
+import { hasAnyRole } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -311,6 +312,18 @@ Deno.serve(async (req) => {
 
   try {
     const { action, ...params } = await req.json();
+    const restrictedActions = new Set([
+      "book", "get_booking", "cancel", "list_bookings", "reconfirm", "voucher",
+    ]);
+    if (
+      restrictedActions.has(action) &&
+      (!authedUserId || !(await hasAnyRole(authedUserId, ["admin", "office_admin"])))
+    ) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     let result;
 

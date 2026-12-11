@@ -65,8 +65,10 @@ export default function PortalLiffEntry() {
         const profile = await liff.getProfile();
         setMessage(`Welcome back, ${profile.displayName}. Opening your trips…`);
 
+        const idToken = liff.getIDToken();
+        if (!idToken) throw new Error("LINE could not verify your identity. Please reopen this link in LINE.");
         const { data, error } = await supabase.functions.invoke("liff-line-session", {
-          body: { lineUserId: profile.userId },
+          body: { lineUserId: profile.userId, idToken },
         });
 
         if (error || !data?.portalToken) {

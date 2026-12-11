@@ -101,19 +101,8 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
 
-  // Look up client by email
-  let clientId: string | null = null;
-  try {
-    const { data: client } = await supabase
-      .from("clients")
-      .select("id")
-      .ilike("email", driverEmail!)
-      .limit(1)
-      .maybeSingle();
-    if (client?.id) clientId = client.id;
-  } catch (e) {
-    console.error("Client lookup failed:", e);
-  }
+  // Public submissions stay unlinked until an advisor verifies the driver.
+  const clientId: string | null = null;
 
   const ccPmId = s(body.ccAuthStripePmId);
   const ccAuthorized = !!ccPmId;

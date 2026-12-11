@@ -3426,6 +3426,7 @@ export type Database = {
           email: string
           expires_at: string
           id: string
+          portal_access_version: number
           token: string
           unread_message_count: number | null
           verified_at: string | null
@@ -3437,6 +3438,7 @@ export type Database = {
           email: string
           expires_at: string
           id?: string
+          portal_access_version?: number
           token: string
           unread_message_count?: number | null
           verified_at?: string | null
@@ -3447,6 +3449,7 @@ export type Database = {
           email?: string
           expires_at?: string
           id?: string
+          portal_access_version?: number
           token?: string
           unread_message_count?: number | null
           verified_at?: string | null
@@ -3474,6 +3477,7 @@ export type Database = {
           client_id: string
           created_at: string
           id: string
+          portal_access_version: number
           updated_at: string
         }
         ComputedFields: never
@@ -3482,6 +3486,7 @@ export type Database = {
           client_id: string
           created_at?: string
           id?: string
+          portal_access_version?: number
           updated_at?: string
         }
         Update: {
@@ -3489,6 +3494,7 @@ export type Database = {
           client_id?: string
           created_at?: string
           id?: string
+          portal_access_version?: number
           updated_at?: string
         }
         Relationships: [
@@ -3637,6 +3643,7 @@ export type Database = {
           passport_number: string | null
           passport_sex: string | null
           phone: string | null
+          portal_access_version: number
           preferred_first_name: string | null
           redress_number: string | null
           secondary_email: string | null
@@ -3688,6 +3695,7 @@ export type Database = {
           passport_number?: string | null
           passport_sex?: string | null
           phone?: string | null
+          portal_access_version?: number
           preferred_first_name?: string | null
           redress_number?: string | null
           secondary_email?: string | null
@@ -3738,6 +3746,7 @@ export type Database = {
           passport_number?: string | null
           passport_sex?: string | null
           phone?: string | null
+          portal_access_version?: number
           preferred_first_name?: string | null
           redress_number?: string | null
           secondary_email?: string | null
@@ -12415,6 +12424,7 @@ export type Database = {
           data_format: string
           http_method: string
           id: string
+          inbound_token: string
           is_active: boolean
           updated_at: string
           user_id: string
@@ -12426,6 +12436,7 @@ export type Database = {
           data_format?: string
           http_method?: string
           id?: string
+          inbound_token?: string
           is_active?: boolean
           updated_at?: string
           user_id: string
@@ -12436,6 +12447,7 @@ export type Database = {
           data_format?: string
           http_method?: string
           id?: string
+          inbound_token?: string
           is_active?: boolean
           updated_at?: string
           user_id?: string
@@ -13064,6 +13076,10 @@ export type Database = {
       reveal_cw_agent_secret: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      revoke_client_portal_access: {
+        Args: { p_client_ids: string[] }
+        Returns: undefined
       }
       show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }

@@ -321,7 +321,7 @@ serve(async (req) => {
           html: emailHtml,
         });
 
-        console.log("Agent notification email sent to", agentEmail);
+        console.log("Agent notification email sent");
       } catch (emailErr) {
         console.error("Failed to send agent notification email:", emailErr);
         // Non-fatal — continue

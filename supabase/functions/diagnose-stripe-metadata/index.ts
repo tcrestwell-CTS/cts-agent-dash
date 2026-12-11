@@ -1,4 +1,5 @@
 import Stripe from "https://esm.sh/stripe@18.5.0?target=deno";
+import { getRequestUser, hasAnyRole } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -90,6 +91,13 @@ function classifyPath(opts: {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const user = await getRequestUser(req);
+  if (!user || !(await hasAnyRole(user.id, ["admin"]))) {
+    return new Response(JSON.stringify({ error: "Administrator access required" }), {
+      status: user ? 403 : 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", {
     apiVersion: "2025-08-27.basil",

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { escapeHtml } from "../_shared/rentalEmail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -164,6 +165,41 @@ const handler = async (req: Request): Promise<Response> => {
 
       // === Client selects a cabin / category ===
       if (action === "select_cabin") {
+        let verifiedClientId: string | null = null;
+        let presentedVersion: number | null = null;
+        const portalToken = req.headers.get("x-portal-token");
+        const authorization = req.headers.get("authorization");
+        if (portalToken) {
+          const { data: portalSession } = await supabase
+            .from("client_portal_sessions")
+            .select("client_id, portal_access_version")
+            .eq("token", portalToken)
+            .gt("expires_at", new Date().toISOString())
+            .not("verified_at", "is", null)
+            .maybeSingle();
+          verifiedClientId = portalSession?.client_id || null;
+          presentedVersion = portalSession?.portal_access_version ?? null;
+        } else if (authorization?.startsWith("Bearer ")) {
+          const { data: authData } = await supabase.auth.getUser(authorization.slice(7));
+          if (authData.user) {
+            const { data: profile } = await supabase
+              .from("client_profiles")
+              .select("client_id, portal_access_version")
+              .eq("auth_user_id", authData.user.id)
+              .maybeSingle();
+            verifiedClientId = profile?.client_id || null;
+            presentedVersion = profile?.portal_access_version ?? null;
+          }
+        }
+        const { data: accessClient } = verifiedClientId ? await supabase
+          .from("clients").select("portal_access_version").eq("id", verifiedClientId).maybeSingle() : { data: null };
+        if (!verifiedClientId || verifiedClientId !== trip.client_id ||
+          !accessClient || accessClient.portal_access_version !== presentedVersion) {
+          return new Response(JSON.stringify({ error: "Verify your client portal account before changing this cabin" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+
         const { cabin_option_id, ip_address, user_agent, note } = body;
         if (!cabin_option_id) {
           return new Response(JSON.stringify({ error: "cabin_option_id required" }), {
@@ -234,6 +270,10 @@ const handler = async (req: Request): Promise<Response> => {
             const { data: agentUser } = await supabase.auth.admin.getUserById(trip.user_id);
             const agentEmail = agentUser?.user?.email as string | undefined;
             if (agentEmail) {
+              const safeClientName = escapeHtml(String(clientName));
+              const safeCabinName = escapeHtml(String(cabin.category_name));
+              const safeTripName = escapeHtml(String(trip.trip_name));
+              const safeNote = escapeHtml(String(note || "").slice(0, 2000));
               await fetch("https://api.resend.com/emails", {
                 method: "POST",
                 headers: {
@@ -244,9 +284,9 @@ const handler = async (req: Request): Promise<Response> => {
                   from: "Crestwell Travels <notifications@crestwelltravels.com>",
                   to: [agentEmail],
                   subject: `Cabin chosen: ${clientName} — ${trip.trip_name}`,
-                  html: `<p><strong>${clientName}</strong> selected <strong>${cabin.category_name}</strong> for <strong>${trip.trip_name}</strong>.</p>
+                  html: `<p><strong>${safeClientName}</strong> selected <strong>${safeCabinName}</strong> for <strong>${safeTripName}</strong>.</p>
 <p>Price per person: $${Number(cabin.price_per_person || 0).toLocaleString()}${cabin.deposit_amount ? ` &middot; Deposit: $${Number(cabin.deposit_amount).toLocaleString()} per person` : ""}</p>
-${note ? `<p>Client note: ${note}</p>` : ""}
+${note ? `<p>Client note: ${safeNote}</p>` : ""}
 <p>Next step: send them a payment link for the deposit.</p>`,
                 }),
               });

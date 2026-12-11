@@ -1,3 +1,9 @@
+export function csvTextCell(value: unknown): string {
+  const text = String(value ?? "");
+  const neutralized = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
 /**
  * Converts an array of objects to CSV format and triggers download
  */
@@ -18,7 +24,7 @@ export function exportToCSV<T extends Record<string, unknown>>(
   }));
 
   // Create header row
-  const headerRow = cols.map((col) => `"${col.header}"`).join(",");
+  const headerRow = cols.map((col) => csvTextCell(col.header)).join(",");
 
   // Create data rows
   const dataRows = data.map((row) =>
@@ -35,9 +41,7 @@ export function exportToCSV<T extends Record<string, unknown>>(
         if (value instanceof Date) {
           return `"${value.toISOString()}"`;
         }
-        // Escape quotes in strings
-        const stringValue = String(value).replace(/"/g, '""');
-        return `"${stringValue}"`;
+        return csvTextCell(value);
       })
       .join(",")
   );

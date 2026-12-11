@@ -1,3 +1,5 @@
+import { requireInternalOrAdmin } from '../_shared/internal-auth.ts';
+import { escapeHtml } from '../_shared/email-content.ts';
 // Notifies the assigned advisor (and the agency owner) that a lead landed on
 // their storefront / was assigned to them. Public: takes only a lead id and
 // resolves everything else server-side with the service role.
@@ -7,7 +9,7 @@ import { resolveAgentBranding } from "../_shared/agent-branding.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-agent-secret, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -26,13 +28,16 @@ async function sendMail(payload: Record<string, unknown>) {
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) console.error("resend error", res.status, await res.text());
+  if (!res.ok) console.error("resend error", res.status);
   return res.ok;
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const authorized = await requireInternalOrAdmin(req, corsHeaders);
+  if (authorized instanceof Response) return authorized;
 
   let body: { lead_id?: string; email?: string };
   try {
@@ -63,13 +68,13 @@ Deno.serve(async (req) => {
   const leadName = [lead.first_name, lead.last_name].filter(Boolean).join(" ") || "New lead";
   const leadUrl = `https://app.crestwelltravels.com/leads?lead=${lead.id}`;
   const detailRows = `
-    <p style="margin:4px 0;"><strong>Email:</strong> ${lead.email ?? "—"}</p>
-    <p style="margin:4px 0;"><strong>Phone:</strong> ${lead.phone ?? "—"}</p>
-    <p style="margin:4px 0;"><strong>Destination:</strong> ${lead.destination ?? "—"}</p>
-    <p style="margin:4px 0;"><strong>Trip type:</strong> ${lead.trip_type ?? "—"}</p>
-    <p style="margin:4px 0;"><strong>Departure:</strong> ${lead.departure_date ?? "—"}</p>
-    <p style="margin:4px 0;"><strong>Budget:</strong> ${lead.budget ?? "—"}</p>
-    <p style="margin:4px 0;"><strong>Source:</strong> ${lead.lead_source ?? "—"}</p>
+    <p style="margin:4px 0;"><strong>Email:</strong> ${escapeHtml(String(lead.email ?? "—"))}</p>
+    <p style="margin:4px 0;"><strong>Phone:</strong> ${escapeHtml(String(lead.phone ?? "—"))}</p>
+    <p style="margin:4px 0;"><strong>Destination:</strong> ${escapeHtml(String(lead.destination ?? "—"))}</p>
+    <p style="margin:4px 0;"><strong>Trip type:</strong> ${escapeHtml(String(lead.trip_type ?? "—"))}</p>
+    <p style="margin:4px 0;"><strong>Departure:</strong> ${escapeHtml(String(lead.departure_date ?? "—"))}</p>
+    <p style="margin:4px 0;"><strong>Budget:</strong> ${escapeHtml(String(lead.budget ?? "—"))}</p>
+    <p style="margin:4px 0;"><strong>Source:</strong> ${escapeHtml(String(lead.lead_source ?? "—"))}</p>
   `;
 
   // Agency owner always gets a copy.
@@ -102,7 +107,7 @@ Deno.serve(async (req) => {
         to: agentEmail,
         reply_to: brand.replyTo,
         subject: `New lead assigned: ${leadName}`,
-        html: `<h2>${leadName}</h2>${detailRows}<p><a href="${leadUrl}">Open the lead</a></p>`,
+        html: `<h2>${escapeHtml(leadName)}</h2>${detailRows}<p><a href="${leadUrl}">Open the lead</a></p>`,
       });
     }
 
@@ -111,7 +116,7 @@ Deno.serve(async (req) => {
         from: "Crestwell Travel <send@crestwellgetaways.com>",
         to: ownerEmail,
         subject: `Lead assigned to ${brand.advisorName}: ${leadName}`,
-        html: `<h2>${leadName}</h2><p>Assigned to <strong>${brand.advisorName}</strong> (${brand.agencyName}).</p>${detailRows}<p><a href="${leadUrl}">Open the lead</a></p>`,
+        html: `<h2>${escapeHtml(leadName)}</h2><p>Assigned to <strong>${escapeHtml(brand.advisorName)}</strong> (${escapeHtml(brand.agencyName)}).</p>${detailRows}<p><a href="${leadUrl}">Open the lead</a></p>`,
       });
     }
   } else if (ownerEmail) {
@@ -120,7 +125,7 @@ Deno.serve(async (req) => {
       from: "Crestwell Travel <send@crestwellgetaways.com>",
       to: ownerEmail,
       subject: `New unassigned lead: ${leadName}`,
-      html: `<h2>${leadName}</h2><p>This lead came in unassigned and stays with you until you assign it.</p>${detailRows}<p><a href="${leadUrl}">Open the lead</a></p>`,
+      html: `<h2>${escapeHtml(leadName)}</h2><p>This lead came in unassigned and stays with you until you assign it.</p>${detailRows}<p><a href="${leadUrl}">Open the lead</a></p>`,
     });
   }
 

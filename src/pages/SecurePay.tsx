@@ -200,28 +200,7 @@ export default function SecurePay() {
       };
 
       if (!token) {
-        // Links minted from the advisor's "Send Payment Link" flow carry the
-        // CRM ids directly in the base64 payload instead of a secure_links
-        // token. The amount is still re-locked server-side from
-        // trip_payment_id inside create-payment-intent.
-        if (payload.trip_payment_id) {
-          const cents = Number(payload.amount);
-          setLink({
-            client_name: payload.client_name || null,
-            client_email: payload.client_email || null,
-            booking_ref: payload.booking_ref || null,
-            trip_name: payload.trip_name || null,
-            amount: Number.isFinite(cents) && cents > 0 ? cents / 100 : null,
-            agent_user_id: payload.agent_user_id || null,
-            trip_payment_id: payload.trip_payment_id,
-          });
-          setEmail((prev) => prev || payload.client_email || "");
-          if (Number.isFinite(cents) && cents > 0) setAmountInput(String(cents / 100));
-          await applyBranding();
-          setLoading(false);
-          return;
-        }
-        setInvalidReason("This payment link is missing its secure token.");
+        setInvalidReason("This payment link is missing its secure token. Please ask your advisor for a new link.");
         setLoading(false);
         return;
       }
@@ -274,6 +253,7 @@ export default function SecurePay() {
           payment_type: link?.trip_payment_id ? "trip_installment" : "deposit",
           trip_payment_id: link?.trip_payment_id || null,
           agent_user_id: link?.agent_user_id || null,
+          payment_link_token: token || null,
         },
       });
       if (error) throw error;
@@ -385,7 +365,7 @@ export default function SecurePay() {
                     step="0.01"
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
-                     readOnly={Boolean(link?.trip_payment_id)}
+                     readOnly
                   />
                 </div>
                 <div className="space-y-1.5">

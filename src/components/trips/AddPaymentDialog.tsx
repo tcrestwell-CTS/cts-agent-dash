@@ -330,48 +330,15 @@ export function AddPaymentDialog({
       const record = await createPendingRecord();
       if (!record) return;
 
-      // Build a compact deep link to crestwellgetaways.com/pay.
-      // We encode CRM IDs + pre-fill data as a base64 ?d= param so the URL
-      // stays clean and the /pay page can decode it without a token requirement.
-      // trip_payment_id + trip_id in the payload ensures the Stripe webhook
-      // can attribute the payment directly without email-fallback guessing.
-      const selectedBooking = formData.booking_id !== "none"
-        ? bookings.find(b => b.id === formData.booking_id)
-        : null;
-
-      const payload = {
-        trip_payment_id: record.id,
-        trip_id: tripId,
-        amount: String(Math.round(parseFloat(formData.amount) * 100)), // cents
-        payment_type: formData.payment_type || "payment",
-        trip_name: formData.details || tripName || "",
-        client_name: clientName,
-        client_email: clientEmail,
-        booking_ref: selectedBooking?.confirmation_number || formData.details || "",
-      };
-
-      // base64url encode the payload (URL-safe: replace + with - and / with _)
-      const encoded = btoa(JSON.stringify(payload))
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=/g, "");
-
-      // Send to the agent's own branded pay page if they have an enabled
-      // storefront — same underlying payload, different front door. Falls
-      // back to the generic page for agents without one.
-      let base = "https://crestwellgetaways.com/pay";
-      if (user?.id) {
-        const { data: agentProfile } = await supabase
-          .from("profiles")
-          .select("storefront_slug, storefront_enabled")
-          .eq("user_id", user.id)
-          .single();
-        if (agentProfile?.storefront_enabled && agentProfile?.storefront_slug) {
-          base = `https://${agentProfile.storefront_slug}.crestwelltravels.com/pay`;
-        }
-      }
-      const deepLink = `${base}?d=${encoded}`;
-      setGeneratedLink(deepLink);
+      // Mint the secure link on the server. The opaque token binds the recipient
+      // to this exact installment; no amount or CRM id in the URL is trusted.
+      const { data: linkData, error: linkError } = await supabase.functions.invoke(
+        "send-payment-reminder",
+        { body: { trip_payment_id: record.id, link_only: true } },
+      );
+      if (linkError) throw linkError;
+      if (!linkData?.payUrl) throw new Error("The secure payment link could not be created");
+      setGeneratedLink(linkData.payUrl);
       onPaymentCreated?.();
     } catch (err) {
       console.error(err);

@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
-    const { token, link_type, mark_used = false } = await req.json();
+    const { token, link_type } = await req.json();
 
     if (!token) {
       return new Response(JSON.stringify({ valid: false, reason: 'No token provided' }), {
@@ -91,14 +91,6 @@ Deno.serve(async (req) => {
           status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
-    }
-
-    if (mark_used && !link.used_at) {
-      const ip = req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || 'unknown';
-      await supabase.from('secure_links').update({
-        used_at: new Date().toISOString(),
-        used_ip: ip,
-      }).eq('token', token);
     }
 
     return new Response(JSON.stringify({

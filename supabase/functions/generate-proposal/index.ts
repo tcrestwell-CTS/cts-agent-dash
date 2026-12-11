@@ -1,3 +1,4 @@
+import { hasAnyRole, requireInternalOrUser } from '../_shared/internal-auth.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -7,13 +8,16 @@ const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')!;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+  'Access-Control-Allow-Headers': 'authorization, x-agent-secret, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+
+  const authorized = await requireInternalOrUser(req, corsHeaders);
+  if (authorized instanceof Response) return authorized;
 
   try {
     const { lead_id, force } = await req.json();
@@ -38,6 +42,13 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Lead not found' }), {
         status: 404,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (authorized.user && lead.assigned_agent_id !== authorized.user.id &&
+      !(await hasAnyRole(authorized.user.id, ['admin', 'office_admin']))) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
@@ -127,7 +138,7 @@ Format the proposal in clean markdown.
 
     if (!aiRes.ok) {
       const errText = await aiRes.text();
-      console.error('AI Gateway error:', aiRes.status, errText);
+      console.error('AI Gateway error:', aiRes.status);
 
       // Reset proposal status on failure
       await supabase.from('quote_requests').update({ proposal_status: null }).eq('id', lead_id);
@@ -168,7 +179,7 @@ Format the proposal in clean markdown.
       proposal_status: 'draft',
     }).eq('id', lead_id);
 
-    console.log(`Terrance generated proposal for ${lead.first_name} ${lead.last_name} (${lead_id})`);
+    console.log('Terrance generated proposal');
 
     return new Response(JSON.stringify({
       success: true,

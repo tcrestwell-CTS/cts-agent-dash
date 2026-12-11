@@ -23,7 +23,7 @@ export default function BookkeeperPayouts() {
     queryKey: ["bookkeeper-payouts"],
     queryFn: async () => {
       const [commRes, profRes, splitRes] = await Promise.all([
-        (supabase as any).from("commissions").select("id, user_id, amount, status, paid_date"),
+        (supabase as any).from("commissions").select("id, user_id, amount, status, paid_date").neq("status", "forecast"),
         (supabase as any).from("bookkeeper_profiles_view").select("user_id, full_name"),
         (supabase as any).from("commission_splits").select("commission_id, recipient_user_id, role, amount, status"),
       ]);

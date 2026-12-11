@@ -14,7 +14,7 @@ const corsHeaders = {
 async function validatePortalToken(supabase: any, token: string) {
   const { data: session } = await supabase
     .from("client_portal_sessions")
-    .select("client_id, email, expires_at, verified_at")
+    .select("client_id, email, expires_at, verified_at, portal_access_version")
     .eq("token", token)
     .gt("expires_at", new Date().toISOString())
     .not("verified_at", "is", null)
@@ -95,6 +95,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     // ── Auth-gated resources (dual auth: JWT or legacy portal token) ─────────
     let clientId: string | null = null;
+    let presentedAccessVersion: number | null = null;
 
     // 1. Try Supabase Auth JWT first
     const authHeader = req.headers.get("authorization");
@@ -105,10 +106,13 @@ const handler = async (req: Request): Promise<Response> => {
         if (user && !userErr) {
           const { data: cp } = await supabase
             .from("client_profiles")
-            .select("client_id")
+            .select("client_id, portal_access_version")
             .eq("auth_user_id", user.id)
             .maybeSingle();
-          if (cp) clientId = cp.client_id;
+          if (cp) {
+            clientId = cp.client_id;
+            presentedAccessVersion = cp.portal_access_version;
+          }
         }
       } catch (e) {
         console.error("JWT auth error:", e);
@@ -120,12 +124,20 @@ const handler = async (req: Request): Promise<Response> => {
       const portalToken = req.headers.get("x-portal-token");
       if (portalToken) {
         const session = await validatePortalToken(supabase, portalToken);
-        if (session) clientId = session.client_id;
+        if (session) {
+          clientId = session.client_id;
+          presentedAccessVersion = session.portal_access_version;
+        }
       }
     }
 
+    if (clientId) {
+      const { data: accessClient } = await supabase
+        .from("clients").select("portal_access_version").eq("id", clientId).maybeSingle();
+      if (!accessClient || presentedAccessVersion !== accessClient.portal_access_version) clientId = null;
+    }
     if (!clientId) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Portal access has been reset. Please verify your email again." }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -1030,18 +1042,13 @@ const handler = async (req: Request): Promise<Response> => {
         });
       }
 
-      const allowedIds = await getAllClientIds();
-      const companionTrips = await getCompanionTripIds();
       const { data: balTrip } = await supabase
         .from("trips")
         .select("id, trip_name, client_id, user_id, total_gross_sales, departure_date")
         .eq("id", tripId)
         .maybeSingle();
 
-      const hasAccess =
-        balTrip &&
-        ((balTrip.client_id && allowedIds.includes(balTrip.client_id)) ||
-          companionTrips.includes(tripId));
+      const hasAccess = balTrip?.client_id === clientId;
 
       if (!hasAccess) {
         return new Response(JSON.stringify({ error: "Trip not found" }), {
@@ -1503,8 +1510,8 @@ const handler = async (req: Request): Promise<Response> => {
       }
 
       const { tripId, paymentId, method } = await req.json();
-      if (!tripId || !method) {
-        return new Response(JSON.stringify({ error: "tripId and method required" }), {
+      if (!tripId || !["stripe", "affirm", "cc_to_agent"].includes(method)) {
+        return new Response(JSON.stringify({ error: "tripId and a valid payment method required" }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -1539,8 +1546,14 @@ const handler = async (req: Request): Promise<Response> => {
           .from("trip_payments")
           .select("amount")
           .eq("id", paymentId)
-          .single();
-        paymentAmount = paymentData?.amount || 0;
+          .eq("trip_id", tripId)
+          .maybeSingle();
+        if (!paymentData) {
+          return new Response(JSON.stringify({ error: "Payment not found for this trip" }), {
+            status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        paymentAmount = paymentData.amount || 0;
       }
 
       const methodLabels: Record<string, string> = {
@@ -1548,7 +1561,7 @@ const handler = async (req: Request): Promise<Response> => {
         affirm: "Pay with Affirm",
         cc_to_agent: "Send Card Info to Agent",
       };
-      const methodLabel = methodLabels[method] || method;
+      const methodLabel = methodLabels[method];
       const amountStr = paymentAmount > 0 ? ` ($${Number(paymentAmount).toLocaleString()})` : "";
 
       // 1. Dashboard notification
@@ -1643,13 +1656,18 @@ const handler = async (req: Request): Promise<Response> => {
           if (!/^https?:\/\//i.test(portalBaseUrl)) portalBaseUrl = `https://${portalBaseUrl}`;
           const dashboardUrl = portalBaseUrl.replace(/\/client.*$/, "").replace(/\/+$/, "");
 
-          const logoHtml = logoUrl
-            ? `<img src="${logoUrl}" alt="${agencyName}" style="max-height: 60px; margin-bottom: 16px;" />`
+          const safeClientName = escapeHtml(String(clientName));
+          const safeTripName = escapeHtml(String(tripName));
+          const safeAgencyName = escapeHtml(String(agencyName));
+          const safeLogoUrl = /^https:\/\//i.test(logoUrl) ? escapeHtml(logoUrl) : "";
+          const safeColor = /^#[0-9a-f]{6}$/i.test(primaryColor) ? primaryColor : "#0D7377";
+          const logoHtml = safeLogoUrl
+            ? `<img src="${safeLogoUrl}" alt="${safeAgencyName}" style="max-height: 60px; margin-bottom: 16px;" />`
             : "";
 
           const ccNote = method === "cc_to_agent"
             ? `<p style="color: #374151; font-size: 16px; line-height: 1.6; margin-top: 16px;">
-                 <strong>Action Required:</strong> ${clientName} is waiting for you to send a secure CC authorization form. A workflow task has been created for you.
+                 <strong>Action Required:</strong> ${safeClientName} is waiting for you to send a secure CC authorization form. A workflow task has been created for you.
                </p>`
             : "";
 
@@ -1659,13 +1677,13 @@ const handler = async (req: Request): Promise<Response> => {
                 <div style="text-align: center; margin-bottom: 32px;">
                   ${logoHtml}
                 </div>
-                <h2 style="color: ${primaryColor}; margin-bottom: 8px;">💳 Payment Method Selected</h2>
+                <h2 style="color: ${safeColor}; margin-bottom: 8px;">💳 Payment Method Selected</h2>
                 <p style="color: #374151; font-size: 16px; line-height: 1.6;">
-                  <strong>${clientName}</strong> has selected <strong>${methodLabel}</strong>${amountStr} for <strong>${tripName}</strong>.
+                  <strong>${safeClientName}</strong> has selected <strong>${methodLabel}</strong>${amountStr} for <strong>${safeTripName}</strong>.
                 </p>
                 ${ccNote}
                 <div style="text-align: center; margin: 32px 0;">
-                  <a href="${dashboardUrl}/trips/${tripId}" style="background-color: ${primaryColor}; color: #ffffff; padding: 12px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block;">
+                  <a href="${dashboardUrl}/trips/${tripId}" style="background-color: ${safeColor}; color: #ffffff; padding: 12px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block;">
                     View Trip Details
                   </a>
                 </div>

@@ -170,10 +170,10 @@ async function notifyIcOnboardingSynced(email: string): Promise<void> {
       },
     );
     if (!res.ok) {
-      console.warn(`[ctn-approve] ic_onboarding sync failed (${res.status}) for ${email}: ${await res.text()}`);
+      console.warn(`[ctn-approve] ic_onboarding sync failed (${res.status})`);
     }
   } catch (err) {
-    console.warn(`[ctn-approve] ic_onboarding sync threw for ${email}:`, err);
+    console.warn("[ctn-approve] ic_onboarding sync failed");
   }
 }
 
@@ -305,7 +305,7 @@ serve(async (req) => {
 
     if (existingUser) {
       approvalLogId = await startApprovalLog(supabase, input, "existing_user");
-      console.log(`[ctn-approve] User ${email} already exists — ensuring agent role`);
+      console.log("[ctn-approve] User already exists — ensuring agent role");
       // Ensure profile exists (required for the user to show up on the team page)
       const fullName =
         (existingUser.user_metadata as Record<string, unknown> | null)?.full_name as string | undefined ||
@@ -421,7 +421,7 @@ serve(async (req) => {
       if (extendError) throw new Error(`Invitation extension failed: ${extendError.message}`);
       inviteToken = existing.token;
       await finishApprovalLog(supabase, approvalLogId, { invitation_id: existing.id });
-      console.log(`[ctn-approve] Reusing existing invitation for ${email}`);
+      console.log("[ctn-approve] Reusing existing invitation");
     } else {
       // Get admin user ID to satisfy invited_by FK constraint
       // Look for the admin/owner account in user_roles
@@ -508,10 +508,10 @@ serve(async (req) => {
     if (!skip_docs) {
       docsResult = await sendOnboardingDocs(supabase, email, first_name);
     } else {
-      console.log(`[ctn-approve] skip_docs=true for ${email} — docs will send once payment is confirmed`);
+      console.log("[ctn-approve] Docs will send once payment is confirmed");
     }
 
-    console.log(`[ctn-approve] ✓ ${email} invited as agent | tier: ${commissionTier}`);
+    console.log("[ctn-approve] Agent invited");
     await notifyIcOnboardingSynced(email);
     await finishApprovalLog(supabase, approvalLogId, {
       status: "succeeded",

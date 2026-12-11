@@ -1,5 +1,7 @@
 // ASHLEY — Agent 4: Quote Generator
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { getRequestUser, hasAnyRole, isInternalCaller } from '../_shared/internal-auth.ts';
+import { escapeHtml } from '../_shared/email-content.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPA_URL     = Deno.env.get('SUPABASE_URL') ?? '';
@@ -16,26 +18,12 @@ const CORS = {
 serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
-  // Accept either x-agent-secret OR a valid Supabase JWT
-  const secret = req.headers.get('x-agent-secret') || '';
-  const authHeader = req.headers.get('authorization') || '';
-  let authenticated = false;
-
-  if (secret && AGENT_SECRET && secret === AGENT_SECRET) {
-    authenticated = true;
-  } else if (authHeader.startsWith('Bearer ')) {
-    // Validate JWT via Supabase auth
-    const token = authHeader.replace('Bearer ', '');
-    const authDb = createClient(SUPA_URL, SUPA_SVC);
-    const { data: { user }, error: authError } = await authDb.auth.getUser(token);
-    if (user && !authError) {
-      authenticated = true;
-    }
-  }
-
-  if (!authenticated) {
+  const internal = isInternalCaller(req);
+  const user = internal ? null : await getRequestUser(req);
+  if (!internal && !user) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: CORS });
   }
+  const staff = user ? await hasAnyRole(user.id, ['admin', 'office_admin']) : false;
 
   const body = await req.json().catch(() => ({}));
   const { lead_id, to_override } = body;
@@ -43,7 +31,9 @@ serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: 'lead_id required' }), { status: 400, headers: CORS });
 
   const db = createClient(SUPA_URL, SUPA_SVC);
-  const { data: lead, error } = await db.from('quote_requests').select('*').eq('id', lead_id).single();
+  let query = db.from('quote_requests').select('*').eq('id', lead_id);
+  if (user && !staff) query = query.eq('assigned_agent_id', user.id);
+  const { data: lead, error } = await query.single();
   if (error || !lead)
     return new Response(JSON.stringify({ error: 'Lead not found' }), { status: 404, headers: CORS });
 
@@ -66,12 +56,15 @@ serve(async (req: Request) => {
 
   const html = buildQuoteEmail({ firstName, destination, tripType, budget, travelers, sections, proposalBodyHtml, isCruise });
 
-  const recipientEmail = to_override || lead.email;
+  if (to_override && String(to_override).trim().toLowerCase() !== String(lead.email).trim().toLowerCase()) {
+    return new Response(JSON.stringify({ error: 'Recipient must match the lead' }), { status: 403, headers: CORS });
+  }
+  const recipientEmail = lead.email;
   const internalQuoteCopy = recipientEmail.toLowerCase() === INTERNAL_QUOTE_COPY_EMAIL
     ? undefined
     : [INTERNAL_QUOTE_COPY_EMAIL];
 
-  console.log(`[Ashley] Sending quote to: ${recipientEmail} (to_override=${to_override}, lead.email=${lead.email}, internal_copy=${internalQuoteCopy?.join(',') || 'none'})`);
+  console.log('[Ashley] Sending quote');
 
   const emailRes = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -102,7 +95,7 @@ serve(async (req: Request) => {
         from: 'Crestwell AI <noreply@crestwellgetaways.com>',
         to: ['tcrestwell@crestwellgetaways.com'],
         subject: `✅ Ashley sent quote to ${clientName}`,
-        html: `<p style="font-family:Arial,sans-serif;">Ashley sent the branded quote to <strong>${clientName}</strong> at <strong>${lead.email}</strong>.</p><p style="font-family:Arial,sans-serif;"><strong>Destination:</strong> ${destination}<br><strong>Budget:</strong> ${budget}</p>`,
+        html: `<p style="font-family:Arial,sans-serif;">Ashley sent the branded quote to <strong>${escapeHtml(String(clientName ?? ''))}</strong> at <strong>${escapeHtml(String(lead.email ?? ''))}</strong>.</p><p style="font-family:Arial,sans-serif;"><strong>Destination:</strong> ${escapeHtml(String(destination ?? ''))}<br><strong>Budget:</strong> ${escapeHtml(String(budget ?? ''))}</p>`,
       }),
     });
   }
@@ -155,7 +148,7 @@ function renderProposalMarkdown(text: string, firstName: string): string {
   // Strip our own greeting + closing signature since the email shell renders them.
   let body = text.trim();
   // Remove leading "Hi {firstName}," paragraph
-  body = body.replace(new RegExp(`^Hi\\s+${firstName}[,!\\s][^\\n]*\\n+`, 'i'), '');
+  body = body.replace(/^Hi[^\n]*\n+/i, '');
   // Remove trailing signature (anything from "All the best" / "Best," / "Warm regards" onward)
   body = body.replace(/\n+(All the best|Best regards|Warm regards|Best,|Sincerely|Kind regards|Cheers)[\s\S]*$/i, '');
   // Drop a trailing bold "Tim Crestwell" line if present
@@ -197,7 +190,17 @@ function renderProposalMarkdown(text: string, firstName: string): string {
 }
 
 function buildQuoteEmail({ firstName, destination, tripType, budget, travelers, sections, proposalBodyHtml, isCruise }: any) {
-  const { options, itinerary, inclusions } = sections;
+  const text = (value: unknown) => escapeHtml(String(value ?? ''));
+  firstName = text(firstName);
+  destination = text(destination);
+  tripType = text(tripType);
+  budget = text(budget);
+  travelers = text(travelers);
+  const options = sections.options.map((o: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(o).map(([k, v]) => [k, text(v)])));
+  const itinerary = sections.itinerary.map((r: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(r).map(([k, v]) => [k, text(v)])));
+  const inclusions = sections.inclusions.map(text);
   const optionColors = ['#0D1B2A', '#2D6A4F', '#534AB7'];
 
   const optionCards = options.map((o: any, i: number) => `

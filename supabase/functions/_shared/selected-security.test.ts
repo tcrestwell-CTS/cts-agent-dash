@@ -27,10 +27,14 @@ async function loadFunction(path: string, client: unknown, options: {
     SUPABASE_URL: "https://backend.example.invalid", SUPABASE_SERVICE_ROLE_KEY: "mock-service",
     SUPABASE_ANON_KEY: "mock-anon", CW_AGENT_SECRET: options.secret, RESEND_API_KEY: "mock-resend",
   };
-  new Function("Deno", "serve", "createClient", "fetch", "console", "escapeHtml", "resolveBrandRow", "Resend", compiled)(
+  new Function("Deno", "serve", "createClient", "fetch", "console", "escapeHtml", "resolveBrandRow", "Resend", "requireInternalOrUser", "hasAnyRole", compiled)(
     { serve, env: { get: (key: keyof typeof env) => env[key] } }, serve, () => client,
     options.fetch || (() => { throw new Error("Network forbidden in dry test"); }), logger, escapeHtml,
     () => null, Resend,
+    async (req: Request) => req.headers.get("x-agent-secret") === options.secret
+      ? { user: null }
+      : new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+    async () => true,
   );
   return { handler, emails, logs };
 }
@@ -55,14 +59,24 @@ Deno.test("onboarding email encodes caller names as text", async () => {
     createSignedUrl: () => Promise.resolve({ data: { signedUrl: "https://downloads.example.invalid/guide" } }),
   }) } };
   const s = await loadFunction("../send-onboarding-guide/index.ts", client, {
+    secret: "configured-test-only",
     fetch: async (_url, init) => { sent = JSON.parse(String(init.body)); return new Response("{}", { status: 200 }); },
   });
   const response = await s.handler(new Request("https://example.invalid", {
-    method: "POST", body: JSON.stringify({ email: "test@example.invalid", full_name: '<img src=x onerror="attack()">' }),
+    method: "POST", headers: { "x-agent-secret": "configured-test-only" },
+    body: JSON.stringify({ email: "test@example.invalid", full_name: '<img src=x onerror="attack()">' }),
   }));
   assert.equal(response.status, 200);
   assert.ok(sent?.html.includes("&lt;img src=x onerror=&quot;attack()&quot;&gt;"));
   assert.ok(!sent?.html.includes('<img src=x onerror="attack()">'));
+});
+Deno.test("onboarding email rejects an untrusted caller", async () => {
+  const chain: any = { select: () => chain, eq: () => chain, maybeSingle: () => Promise.resolve({ data: null }) };
+  const s = await loadFunction("../send-onboarding-guide/index.ts", { from: () => chain }, { secret: "configured-test-only" });
+  const response = await s.handler(new Request("https://example.invalid", {
+    method: "POST", body: JSON.stringify({ email: "test@example.invalid", full_name: "Test" }),
+  }));
+  assert.equal(response.status, 401);
 });
 
 function portalClient(blockTrip: string, itemTrip: string) {
@@ -216,4 +230,51 @@ Deno.test("integrity audits scope financial rows to their owner or staff", () =>
 });
 Deno.test("accounting sync cannot be invoked by public or advisor roles", () => {
   assert.ok(authorizationMigration.includes("REVOKE EXECUTE ON FUNCTION public._post_qbo_sync_trigger(text,jsonb,jsonb) FROM PUBLIC, anon, authenticated"));
+});
+
+Deno.test("public card intents require an opaque link and use its stored installment amount", async () => {
+  const source = await Deno.readTextFile(new URL("../create-payment-intent/index.ts", import.meta.url));
+  assert.ok(source.includes("paymentLinkToken.length < 20"));
+  assert.ok(source.includes("Math.round(Number(linkedPayment.amount) * 100)"));
+  assert.ok(!source.includes(".ilike('email'"));
+  assert.ok(!source.includes("requestedAmountCents"));
+});
+Deno.test("dispute processing requires a verified signature and exact payment intent binding", async () => {
+  const source = await Deno.readTextFile(new URL("../stripe-dispute-webhook/index.ts", import.meta.url));
+  assert.ok(source.includes("constructEventAsync(rawBody, signature, secret)"));
+  assert.ok(source.includes('.eq("stripe_payment_intent_id", paymentIntentId)'));
+  assert.ok(!source.includes("stripe_receipt_url.ilike"));
+});
+Deno.test("portal balance writes require the authenticated client rather than companion access", async () => {
+  const source = await Deno.readTextFile(new URL("../portal-data/index.ts", import.meta.url));
+  assert.ok(source.includes("const hasAccess = balTrip?.client_id === clientId"));
+  assert.ok(source.includes('.eq("trip_id", tripId)'));
+});
+Deno.test("group signup never attaches public submissions to an email-selected client", async () => {
+  const source = await Deno.readTextFile(new URL("../group-signup/index.ts", import.meta.url));
+  assert.ok(!source.includes('from("clients").select("id").eq("user_id", parentTrip.user_id).eq("email", normalizedEmail)'));
+  assert.ok(!source.includes('from("clients")\n        .select("id")\n        .eq("user_id", parentTrip.user_id)'));
+});
+const bindingMigration = await Deno.readTextFile(new URL("../../../drizzle/migrations/0026_selected_payment_portal_and_upload_bindings.sql", import.meta.url));
+Deno.test("cabin changes require a verified client and escape notification markup", async () => {
+  const source = await Deno.readTextFile(new URL("../shared-trip/index.ts", import.meta.url));
+  assert.ok(source.includes("verifiedClientId !== trip.client_id"));
+  assert.ok(source.includes("accessClient.portal_access_version !== presentedVersion"));
+  assert.ok(source.includes("const safeNote = escapeHtml"));
+});
+Deno.test("IC agreements require an internal caller or matching verified account email", async () => {
+  const source = await Deno.readTextFile(new URL("../generate-signed-ic-agreement/index.ts", import.meta.url));
+  assert.ok(source.includes("requireInternalOrUser(req, corsHeaders)"));
+  assert.ok(source.includes("authorization.user.email?.toLowerCase() !== email"));
+});
+Deno.test("virtual card and card authorization references are server-bound", () => {
+  assert.ok(bindingMigration.includes("NEW.virtual_card_id IS DISTINCT FROM OLD.virtual_card_id"));
+  assert.ok(bindingMigration.includes("v_trip_client_id IS DISTINCT FROM NEW.client_id"));
+  assert.ok(bindingMigration.includes("v_trip_user_id IS DISTINCT FROM NEW.user_id"));
+});
+Deno.test("intake storage and portal sessions are bound to their owners and current access version", () => {
+  assert.ok(bindingMigration.includes("owner_id = auth.uid()::text"));
+  assert.ok(bindingMigration.includes("f.user_id = auth.uid()"));
+  assert.ok(bindingMigration.includes("portal_access_version = portal_access_version + 1"));
+  assert.ok(bindingMigration.includes("REVOKE ALL ON FUNCTION public.revoke_client_portal_access(uuid[]) FROM PUBLIC, anon, authenticated"));
 });

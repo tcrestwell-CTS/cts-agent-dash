@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
+import { requireInternalOrUser } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -329,10 +330,17 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
+    const authorization = await requireInternalOrUser(req, corsHeaders);
+    if (authorization instanceof Response) return authorization;
     const body = await req.json().catch(() => ({}));
     const first_name = String(body.first_name || "").trim();
     const last_name = String(body.last_name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
+    if (authorization.user && authorization.user.email?.toLowerCase() !== email) {
+      return new Response(JSON.stringify({ error: "You can only sign documents for your own verified email" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const plan = body.plan ? String(body.plan).trim().toLowerCase() : undefined;
     const signature = String(body.signature || "").trim();
     const signature_date = String(body.signature_date || "").trim() ||
@@ -373,9 +381,11 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    let userId: string | null = null;
-    const { data: prof } = await db.from("profiles").select("user_id").ilike("email", email).maybeSingle();
-    if (prof?.user_id) userId = prof.user_id as string;
+    let userId: string | null = authorization.user?.id || null;
+    if (!userId) {
+      const { data: prof } = await db.from("profiles").select("user_id").ilike("email", email).maybeSingle();
+      if (prof?.user_id) userId = prof.user_id as string;
+    }
 
     const slug = email.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");

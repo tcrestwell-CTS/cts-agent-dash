@@ -1,3 +1,5 @@
+import { escapeHtml } from '../_shared/email-content.ts';
+import { hasAnyRole, requireInternalOrUser } from '../_shared/internal-auth.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -8,7 +10,7 @@ const RESEND_API_KEY       = Deno.env.get('RESEND_API_KEY')!;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+  'Access-Control-Allow-Headers': 'authorization, x-agent-secret, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
 serve(async (req) => {
@@ -19,6 +21,9 @@ serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('Method not allowed', { status: 405, headers: corsHeaders });
   }
+
+  const authorized = await requireInternalOrUser(req, corsHeaders);
+  if (authorized instanceof Response) return authorized;
 
   const { lead_id } = await req.json();
   if (!lead_id) return new Response('lead_id required', { status: 400, headers: corsHeaders });
@@ -34,6 +39,11 @@ serve(async (req) => {
 
   if (error || !lead) {
     return new Response(JSON.stringify({ error: 'Lead not found' }), { status: 404, headers: corsHeaders });
+  }
+
+  if (authorized.user && lead.assigned_agent_id !== authorized.user.id &&
+    !(await hasAnyRole(authorized.user.id, ['admin', 'office_admin']))) {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: corsHeaders });
   }
 
   // 2. Call Lovable AI to qualify
@@ -133,7 +143,7 @@ Return ONLY valid JSON. No explanation, no markdown, no preamble.
 
   if (!aiRes.ok) {
     const errText = await aiRes.text();
-    console.error('Lovable AI Gateway error:', aiRes.status, errText);
+    console.error('Lovable AI Gateway error:', aiRes.status);
     return new Response(JSON.stringify({ error: 'AI qualification failed' }), { status: 502, headers: corsHeaders });
   }
 
@@ -204,7 +214,7 @@ Return ONLY valid JSON. No explanation, no markdown, no preamble.
   const color = stageColor[stage] || '#94a3b8';
 
   const detailRows = [
-    ['Name',        `${lead.first_name} ${lead.last_name}`],
+    ['Name',        `${escapeHtml(String(lead.first_name ?? ''))} ${lead.last_name}`],
     ['Email',       lead.email],
     ['Phone',       lead.phone || '—'],
     ['Trip Type',   lead.trip_type || '—'],
@@ -216,15 +226,15 @@ Return ONLY valid JSON. No explanation, no markdown, no preamble.
     ['Tags',        tags.join(', ') || '—'],
   ].map(([label, value]) => `
     <tr>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;font-weight:600;color:#475569;width:120px;">${label}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;color:#1e293b;">${value}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;font-weight:600;color:#475569;width:120px;">${escapeHtml(String(label ?? ''))}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;color:#1e293b;">${escapeHtml(String(value ?? ''))}</td>
     </tr>
   `).join('');
 
   const messageRow = lead.message ? `
     <tr>
       <td style="padding:8px 12px;font-weight:600;color:#475569;vertical-align:top;">Message</td>
-      <td style="padding:8px 12px;color:#1e293b;">${lead.message}</td>
+      <td style="padding:8px 12px;color:#1e293b;">${escapeHtml(String(lead.message ?? ''))}</td>
     </tr>
   ` : '';
 
@@ -237,7 +247,7 @@ Return ONLY valid JSON. No explanation, no markdown, no preamble.
     body: JSON.stringify({
       from: 'Crestwell AI <noreply@crestwellgetaways.com>',
       to:   'info@crestwellgetaways.com',
-      subject: `[${stage}] ${lead.first_name} ${lead.last_name} — Score ${score}/100`,
+      subject: `[${escapeHtml(String(stage ?? ''))}] ${escapeHtml(String(lead.first_name ?? ''))} ${lead.last_name} — Score ${escapeHtml(String(score ?? ''))}/100`,
       html: `
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;">
           <div style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 100%);padding:24px 32px;border-radius:8px 8px 0 0;">
@@ -247,7 +257,7 @@ Return ONLY valid JSON. No explanation, no markdown, no preamble.
                 <p style="color:#94a3b8;font-size:13px;margin:4px 0 0;">Crestwell Travel Services</p>
               </div>
               <div>
-                <span style="background:${color};color:#ffffff;padding:6px 16px;border-radius:20px;font-size:13px;font-weight:600;">${stage}</span>
+                <span style="background:${color};color:#ffffff;padding:6px 16px;border-radius:20px;font-size:13px;font-weight:600;">${escapeHtml(String(stage ?? ''))}</span>
               </div>
             </div>
           </div>
@@ -255,14 +265,14 @@ Return ONLY valid JSON. No explanation, no markdown, no preamble.
           <div style="padding:24px 32px;">
             <div style="background:#f8fafc;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
               <p style="margin:0 0 4px;font-size:13px;color:#64748b;">Lead Quality Score</p>
-              <p style="margin:0;font-size:24px;font-weight:700;color:#0f172a;">${score}/100</p>
+              <p style="margin:0;font-size:24px;font-weight:700;color:#0f172a;">${escapeHtml(String(score ?? ''))}/100</p>
               <p style="margin:8px 0 0;font-family:monospace;font-size:12px;color:${color};">${scoreDisplay}</p>
-              <p style="margin:12px 0 0;font-size:14px;color:#475569;">${summary}</p>
+              <p style="margin:12px 0 0;font-size:14px;color:#475569;">${escapeHtml(String(summary ?? ''))}</p>
             </div>
 
             <div style="background:#eff6ff;border-left:4px solid #3b82f6;padding:12px 16px;border-radius:0 8px 8px 0;margin-bottom:20px;">
               <p style="margin:0 0 4px;font-size:12px;font-weight:600;color:#3b82f6;text-transform:uppercase;">Recommended Next Action</p>
-              <p style="margin:0;font-size:14px;color:#1e40af;">${next_action}</p>
+              <p style="margin:0;font-size:14px;color:#1e40af;">${escapeHtml(String(next_action ?? ''))}</p>
             </div>
 
             <table style="width:100%;border-collapse:collapse;font-size:14px;">
@@ -271,8 +281,8 @@ Return ONLY valid JSON. No explanation, no markdown, no preamble.
             </table>
 
             <div style="margin-top:24px;text-align:center;">
-              <a href="mailto:${lead.email}" style="display:inline-block;background:#3b82f6;color:#ffffff;padding:10px 24px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Reply to ${lead.first_name}</a>
-              ${lead.phone ? `<a href="tel:${lead.phone}" style="display:inline-block;background:#10b981;color:#ffffff;padding:10px 24px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;margin-left:12px;">Call ${lead.first_name}</a>` : ''}
+              <a href="mailto:${escapeHtml(String(lead.email ?? ''))}" style="display:inline-block;background:#3b82f6;color:#ffffff;padding:10px 24px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Reply to ${escapeHtml(String(lead.first_name ?? ''))}</a>
+              ${lead.phone ? `<a href="tel:${escapeHtml(String(lead.phone ?? ''))}" style="display:inline-block;background:#10b981;color:#ffffff;padding:10px 24px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;margin-left:12px;">Call ${escapeHtml(String(lead.first_name ?? ''))}</a>` : ''}
             </div>
           </div>
 

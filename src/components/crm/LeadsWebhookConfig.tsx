@@ -118,8 +118,8 @@ export function LeadsWebhookConfig() {
     }
   }, [config]);
 
-  const inboundUrl = userId
-    ? `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/receive-lead?agent=${userId}`
+  const inboundUrl = userId && config?.inbound_token
+    ? `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/receive-lead?agent=${userId}&token=${encodeURIComponent(config.inbound_token)}`
     : "";
 
   const handleSave = () => {
@@ -250,7 +250,7 @@ export function LeadsWebhookConfig() {
                   <CopyButton text={inboundUrl} />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Give this URL to lead sources — they POST to it, you receive the leads here.
+                  Give this private URL only to your lead source. It contains your webhook credential; update the source if you replace it.
                 </p>
               </div>
 

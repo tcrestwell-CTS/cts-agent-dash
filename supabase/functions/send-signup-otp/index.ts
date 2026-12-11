@@ -54,6 +54,10 @@ serve(async (req: Request) => {
         .select("id, expires_at, verified")
         .eq("email", emailLower)
         .eq("code", inputCode)
+        .eq("verified", false)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
 
       if (!codeRecord) {
@@ -121,11 +125,8 @@ serve(async (req: Request) => {
       );
     }
 
-    // Delete any existing codes for this email
-    await supabase
-      .from("signup_verification_codes")
-      .delete()
-      .eq("email", emailLower);
+    // Public issuance must never revoke another request's still-valid code.
+    // Verification accepts any unexpired, unconsumed code for this inbox.
 
     // Generate a cryptographically random 6-digit code.
     const random = new Uint32Array(1);

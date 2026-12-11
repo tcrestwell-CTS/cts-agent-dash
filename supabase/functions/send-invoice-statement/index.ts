@@ -447,7 +447,7 @@ const handler = async (req: Request): Promise<Response> => {
             html: htmlFor(row.name),
           });
           if (!sendResp) sendResp = resp;
-          if ((resp as any)?.error) console.error("invoice send failed for", row.email, (resp as any).error);
+          if ((resp as any)?.error) console.error("invoice send failed");
         }
 
 

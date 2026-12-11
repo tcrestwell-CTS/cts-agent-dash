@@ -31,6 +31,24 @@ async function getAccessiblePortalClientIds(supabase: any, seedClientId: string 
   return siblingIds.length > 0 ? [...new Set(siblingIds)] : [seedClientId];
 }
 
+function resolveAppBaseUrl(candidate: unknown) {
+  const fallback = "https://app.crestwelltravels.com";
+  try {
+    const url = new URL(typeof candidate === "string" && candidate ? candidate : fallback);
+    const host = url.hostname.toLowerCase();
+    const allowed = url.protocol === "https://" && (
+      host === "app.crestwelltravels.com" ||
+      host.endsWith(".crestwelltravels.com") ||
+      host === "crestwellgetaways.com" ||
+      host === "www.crestwellgetaways.com" ||
+      host === "cts-agent-dash.lovable.app"
+    );
+    return allowed ? url.origin : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -57,6 +75,9 @@ serve(async (req) => {
 
     let isPortal = false;
     let clientId: string | null = null;
+    let actorUserId: string | null = null;
+    let actorRoles: string[] = [];
+    let presentedAccessVersion: number | null = null;
 
     const authHeader = req.headers.get("Authorization");
     const portalTokenHeader = req.headers.get("x-portal-token") || portalToken;
@@ -64,7 +85,7 @@ serve(async (req) => {
     if (portalTokenHeader) {
       const { data: session } = await supabase
         .from("client_portal_sessions")
-        .select("client_id, expires_at, verified_at")
+        .select("client_id, expires_at, verified_at, portal_access_version")
         .eq("token", portalTokenHeader)
         .gt("expires_at", new Date().toISOString())
         .not("verified_at", "is", null)
@@ -72,6 +93,7 @@ serve(async (req) => {
 
       if (!session) throw new Error("Invalid or expired portal session");
       clientId = session.client_id;
+      presentedAccessVersion = session.portal_access_version;
       isPortal = true;
     } else if (authHeader) {
       const anonClient = createClient(
@@ -81,27 +103,27 @@ serve(async (req) => {
       const token = authHeader.replace("Bearer ", "");
       const { data } = await anonClient.auth.getUser(token);
       if (!data.user) throw new Error("Not authenticated");
+      actorUserId = data.user.id;
 
-      // If the authenticated user is an agent (has any role in user_roles),
-      // treat this as an agent-initiated payment and skip portal access checks.
       const { data: roles } = await supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", data.user.id)
         .limit(1);
 
-      if (roles && roles.length > 0) {
-        // Agent context — full access
+      actorRoles = (roles || []).map((row: { role: string }) => row.role);
+      if (actorRoles.length > 0) {
         isPortal = false;
       } else {
         const { data: profile } = await supabase
           .from("client_profiles")
-          .select("client_id")
+          .select("client_id, portal_access_version")
           .eq("auth_user_id", data.user.id)
           .maybeSingle();
 
         if (profile) {
           clientId = profile.client_id;
+          presentedAccessVersion = profile.portal_access_version;
           isPortal = true;
         }
       }
@@ -109,9 +131,17 @@ serve(async (req) => {
       throw new Error("No authentication provided");
     }
 
+    if (isPortal && clientId) {
+      const { data: accessClient } = await supabase
+        .from("clients").select("portal_access_version").eq("id", clientId).maybeSingle();
+      if (!accessClient || accessClient.portal_access_version !== presentedAccessVersion) {
+        throw new Error("Portal access has been reset. Please verify your email again");
+      }
+    }
+
     const { data: payment, error: paymentError } = await supabase
       .from("trip_payments")
-      .select("id, amount, trip_id, status, details, payment_type, payer_name, payer_email")
+      .select("id, amount, trip_id, user_id, status, details, payment_type, payer_name, payer_email")
       .eq("id", paymentId)
       .single();
 
@@ -124,11 +154,17 @@ serve(async (req) => {
       .eq("id", payment.trip_id)
       .single();
 
-    if (isPortal && trip) {
+    if (!trip) throw new Error("Trip not found");
+    if (isPortal) {
       const accessibleClientIds = await getAccessiblePortalClientIds(supabase, clientId);
       if (!accessibleClientIds.includes(trip.client_id)) {
         throw new Error("Unauthorized: you don't have access to this payment");
       }
+    } else {
+      const staff = actorRoles.includes("admin") || actorRoles.includes("office_admin");
+      const owner = actorRoles.includes("user") && actorUserId &&
+        (trip.user_id === actorUserId || payment.user_id === actorUserId);
+      if (!staff && !owner) throw new Error("Unauthorized: you don't have access to this payment");
     }
 
     const actualClientId = trip?.client_id || clientId;
@@ -163,7 +199,7 @@ serve(async (req) => {
     const grossedUpAmount = (baseAmount + 0.30) / (1 - 0.029);
     const chargeAmountCents = Math.round(grossedUpAmount * 100);
 
-    const appBaseUrl = returnUrl || req.headers.get("origin") || "https://cts-agent-dash.lovable.app";
+    const appBaseUrl = resolveAppBaseUrl(returnUrl);
     const tripIdParam = payment.trip_id ? `&trip_id=${payment.trip_id}` : "";
 
     // Routing metadata for stripe-webhook → CRM (architecture: CRM is system of record)

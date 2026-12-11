@@ -268,19 +268,19 @@ function ProposalReviewDialog({
 
 // Simple Markdown to HTML converter for proposal preview
 function simpleMarkdownToHtml(md: string): string {
-  return md
+  return md.slice(0, 200_000)
     .replace(/^### (.+)$/gm, '<h3>$1</h3>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
     .replace(/^# (.+)$/gm, '<h1>$1</h1>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/^- (.+)$/gm, '<li>$1</li>')
-    .replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`)
+    .replace(/<li>[^\n]*<\/li>(?:\n<li>[^\n]*<\/li>)*\n?/g, (m) => `<ul>${m}</ul>`)
     .replace(/^\|(.+)\|$/gm, (_, row) => {
       const cells = row.split('|').map((c: string) => `<td>${c.trim()}</td>`).join('');
       return `<tr>${cells}</tr>`;
     })
-    .replace(/(<tr>.*<\/tr>\n?)+/g, (m) => `<table class="border-collapse w-full">${m}</table>`)
+    .replace(/<tr>[^\n]*<\/tr>(?:\n<tr>[^\n]*<\/tr>)*\n?/g, (m) => `<table class="border-collapse w-full">${m}</table>`)
     .replace(/\|[-:]+\|/g, '')
     .replace(/^---$/gm, '<hr>')
     .replace(/\n{2,}/g, '</p><p>')

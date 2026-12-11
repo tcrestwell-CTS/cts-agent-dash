@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
+import { hasAnyRole } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -53,6 +54,13 @@ Deno.serve(async (req) => {
       }
 
       const { clientId } = body;
+      const { data: ownedClient } = await supabaseAdmin
+        .from("clients").select("id").eq("id", clientId).eq("user_id", user.id).maybeSingle();
+      if (!ownedClient && !(await hasAnyRole(user.id, ["admin", "office_admin"]))) {
+        return new Response(JSON.stringify({ error: "Client not found" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
 
       // Create the token
       const { data: tokenRow, error: insertErr } = await supabaseAdmin
@@ -96,12 +104,12 @@ Deno.serve(async (req) => {
 
       const { clientId } = body;
 
-      // Get client info
-      const { data: client, error: clientErr } = await supabaseAdmin
-        .from("clients")
-        .select("name, email")
-        .eq("id", clientId)
-        .single();
+      // Get client info, scoped to the advisor unless staff are assisting.
+      let clientQuery = supabaseAdmin.from("clients").select("name, email").eq("id", clientId);
+      if (!(await hasAnyRole(user.id, ["admin", "office_admin"]))) {
+        clientQuery = clientQuery.eq("user_id", user.id);
+      }
+      const { data: client, error: clientErr } = await clientQuery.single();
 
       if (clientErr || !client?.email) {
         return new Response(

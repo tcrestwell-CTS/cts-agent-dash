@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { STRIPE_PUBLISHABLE_KEY } from "@/lib/stripePublishableKey";
 import { SafeHtml } from "@/components/ui/rich-text-editor";
+import { supabase } from "@/integrations/supabase/client";
 
 export interface SharedTripData {
   trip: {
@@ -496,6 +497,15 @@ export default function SharedTrip() {
   // Confirm cabin / category choice
   const chooseCabin = async (cabinId: string, cabinName: string) => {
     if (!token) return;
+    let portalToken = "";
+    try {
+      portalToken = JSON.parse(localStorage.getItem("portal_session") || "null")?.token || "";
+    } catch { /* use account authentication below */ }
+    const { data: { session: accountSession } } = await supabase.auth.getSession();
+    if (!portalToken && !accountSession?.access_token) {
+      toast.error("Please open your client portal and verify your account before changing this cabin.");
+      return;
+    }
     setSubmittingCabinId(cabinId);
     try {
       const res = await fetch(
@@ -505,6 +515,9 @@ export default function SharedTrip() {
           headers: {
             "Content-Type": "application/json",
             apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            ...(portalToken
+              ? { "x-portal-token": portalToken }
+              : { Authorization: `Bearer ${accountSession!.access_token}` }),
           },
           body: JSON.stringify({
             token,

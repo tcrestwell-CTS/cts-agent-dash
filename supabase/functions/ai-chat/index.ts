@@ -190,6 +190,14 @@ async function runTool(name: string, args: any, userId: string, supabase: any) {
       return { tasks: data };
     }
     case "create_task": {
+      const { data: ownedTrip, error: tripError } = await supabase
+        .from("trips")
+        .select("id")
+        .eq("id", args.trip_id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (tripError || !ownedTrip) return { error: "Trip not found" };
+
       const { data, error } = await supabase
         .from("workflow_tasks")
         .insert({
@@ -339,8 +347,9 @@ async function runTool(name: string, args: any, userId: string, supabase: any) {
         .from("clients")
         .select("id, name, email, phone, created_at")
         .eq("id", args.client_id)
-        .single();
-      if (error) return { error: error.message };
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error || !data) return { error: "Client not found" };
       return { client: data };
     }
     case "create_client_from_lead": {
@@ -428,13 +437,23 @@ Deno.serve(async (req) => {
       researchClient?: boolean;
     };
 
-    const { messages, context, attachment, researchClient } = body;
-    if (!Array.isArray(messages)) {
+    const { messages: rawMessages, context, attachment, researchClient } = body;
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
       return new Response(JSON.stringify({ error: "messages required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    if (rawMessages.some((message) => !["user", "assistant"].includes(message?.role))) {
+      return new Response(JSON.stringify({ error: "Only user and assistant messages are allowed" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const messages: ChatMessage[] = rawMessages.slice(-30).map((message) => ({
+      role: message.role,
+      content: typeof message.content === "string" ? message.content.slice(0, 12_000) : message.content,
+    }));
 
     // Build context-aware system prompt
     let contextBlock = "";

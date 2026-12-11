@@ -176,6 +176,20 @@
       "when": 1796958966621,
       "tag": "0024_selected_invitation_financial_authorization",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796961704948,
+      "tag": "0025_selected_finance_catalog_and_access_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796962011149,
+      "tag": "0026_selected_payment_portal_and_upload_bindings",
+      "breakpoints": true
     }
   ]
 }

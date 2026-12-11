@@ -189,6 +189,19 @@ serve(async (req) => {
       .eq("status", "queued");
     if (rErr) throw rErr;
 
+    // Recipient rows are editable: independently bind delivery to stored CRM contacts.
+    const [{ data: clients, error: clientsError }, { data: leads, error: leadsError }] = await Promise.all([
+      admin.from("clients").select("email"),
+      admin.from("quote_requests").select("email"),
+    ]);
+    if (clientsError || leadsError) throw new Error("Recipient validation failed");
+    const allowedRecipients = new Set([...(clients || []), ...(leads || [])]
+      .map((row) => String(row.email || "").trim().toLowerCase()).filter(Boolean));
+    if ((recipients || []).some((row) => !allowedRecipients.has(String(row.email).trim().toLowerCase()))) {
+      await admin.from("campaigns").update({ status: campaign.status }).eq("id", campaignId);
+      return json({ error: "Campaign recipients must be existing CRM contacts" }, 403, origin);
+    }
+
     // Filter against suppressions
     const emails = (recipients ?? []).map((r) => r.email.toLowerCase());
     const { data: suppressed } = await admin

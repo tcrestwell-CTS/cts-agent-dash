@@ -119,35 +119,15 @@ const AgentStorefront = () => {
       return;
     }
     setSubmitting(true);
-    const { error } = await supabase.from("quote_requests").insert(
-      {
-        first_name: form.first_name,
-        last_name: form.last_name,
-        email: form.email,
-        phone: form.phone || null,
-        trip_type: form.trip_type,
-        destination: form.destination || null,
-        departure_date: form.departure_date || null,
-        travelers_adults: Number(form.travelers_adults) || 1,
-        travelers_children: Number(form.travelers_children) || 0,
-        message: form.message || null,
-        lead_source: "agent_storefront",
-        funnel_slug: agent.storefront_slug,
-        assigned_agent_id: agent.user_id,
-        assigned_at: new Date().toISOString(),
-      } as any,
-      { count: "none" } as any,
-    );
+    const { data, error } = await supabase.functions.invoke("receive-storefront-lead", {
+      body: { ...form, storefront_slug: agent.storefront_slug },
+    });
     setSubmitting(false);
-    if (error) {
-      console.error("Trip request failed:", error);
+    if (error || !data?.received) {
+      console.error("Trip request failed:", error || data?.error);
       toast.error("We couldn't send your request. Please try again.");
       return;
     }
-    // Notify the advisor (and the agency owner) about the new storefront lead.
-    supabase.functions
-      .invoke("notify-lead-assigned", { body: { email: form.email } })
-      .catch((err) => console.error("Lead notification failed:", err));
     setSubmitted(true);
   };
 

@@ -1,6 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { firstCampaignPatch } from "../_shared/marketing-attribution.ts";
 
 const ALLOWED_ORIGINS = [
   "https://cts-funnels.vercel.app",
@@ -57,7 +56,7 @@ Deno.serve(async (req) => {
   const { data: existing, error: lookupErr } = await supabase
     .from("quote_requests")
     .select("id, status, utm_source, utm_medium, utm_campaign")
-    .ilike("email", email)
+    .eq("email", email)
     .not("status", "in", "(booked,closed)")
     .order("created_at", { ascending: false })
     .limit(1)
@@ -68,24 +67,8 @@ Deno.serve(async (req) => {
     return json({ error: "Lookup failed" }, 500, cors);
   }
 
-  const utmPatch: Record<string, any> = {};
-  if (body.utm_source) utmPatch.utm_source = body.utm_source;
-  if (body.utm_medium) utmPatch.utm_medium = body.utm_medium;
-  if (body.utm_campaign) utmPatch.utm_campaign = body.utm_campaign;
-
-  if (existing) {
-    const updatePayload: Record<string, any> = firstCampaignPatch(existing, utmPatch);
-    if (body.message) updatePayload.message = body.message;
-    if (body.funnel_id) updatePayload.funnel_id = body.funnel_id;
-    if (body.funnel_name) updatePayload.funnel_name = body.funnel_name;
-    if (body.funnel_slug) updatePayload.funnel_slug = body.funnel_slug;
-    if (body.raw_answers) updatePayload.raw_answers = body.raw_answers;
-
-    if (Object.keys(updatePayload).length > 0) {
-      await supabase.from("quote_requests").update(updatePayload).eq("id", existing.id);
-    }
-    return json({ id: existing.id, duplicate: true }, 200, cors);
-  }
+  // Public resubmissions must not mutate an existing person's record or reveal its id.
+  if (existing) return json({ received: true }, 200, cors);
 
   // 2. Insert new lead
   const insertPayload = {
@@ -150,5 +133,5 @@ Deno.serve(async (req) => {
     console.error("Owner notification dispatch error", e);
   }
 
-  return json({ id: inserted.id, duplicate: false }, 200, cors);
+  return json({ received: true }, 200, cors);
 });

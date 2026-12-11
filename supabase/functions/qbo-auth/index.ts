@@ -13,18 +13,6 @@ const QBO_AUTH_URL = "https://appcenter.intuit.com/connect/oauth2";
 const QBO_TOKEN_URL = "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer";
 const QBO_REVOKE_URL = "https://developer.api.intuit.com/v2/oauth2/tokens/revoke";
 
-/** Decode a JWT payload without verification (for logging QBO id_token claims). */
-function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
-  try {
-    const parts = jwt.split(".");
-    if (parts.length !== 3) return null;
-    const payload = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(payload));
-  } catch {
-    return null;
-  }
-}
-
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -191,12 +179,9 @@ serve(async (req) => {
       const tokens = await tokenResp.json();
       const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
 
-      // Decode & log id_token claims (OpenID Connect)
-      let idTokenClaims: Record<string, unknown> | null = null;
-      if (tokens.id_token) {
-        idTokenClaims = decodeJwtPayload(tokens.id_token);
-        console.log("QBO id_token claims:", JSON.stringify(idTokenClaims));
-      } else {
+      // Identity claims can contain email and profile data; never write them
+      // to diagnostic logs. The access token is used only for this connection.
+      if (!tokens.id_token) {
         console.warn("No id_token returned from QBO – OpenID scope may not be enabled in the Intuit app");
       }
 

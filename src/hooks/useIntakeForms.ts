@@ -111,9 +111,11 @@ export function useSubmitIntakeForm() {
 }
 
 export async function uploadFormFile(formId: string, file: File): Promise<string> {
-  const ext = file.name.split(".").pop() ?? "dat";
-  const path = `${formId}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage.from("form-uploads").upload(path, file);
+  const body = new FormData();
+  body.append("form_id", formId);
+  body.append("file", file);
+  const { data, error } = await supabase.functions.invoke("upload-intake-file", { body });
   if (error) throw error;
-  return path;
+  if (!data?.path) throw new Error(data?.error || "The file could not be uploaded");
+  return data.path as string;
 }

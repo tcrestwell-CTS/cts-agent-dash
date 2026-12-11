@@ -138,18 +138,21 @@ const handler = async (req: Request): Promise<Response> => {
           status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      if (!isStaff && normalizedRecipient !== userEmail) {
+      if (normalizedRecipient !== userEmail) {
         const [{ data: ownedClients }, { data: assignedLeads }, { data: travelerRows }] = await Promise.all([
-          supabaseAdmin.from("clients").select("email").eq("user_id", userId),
-          supabaseAdmin.from("quote_requests").select("email").eq("assigned_agent_id", userId),
-          supabaseAdmin.from("trip_travelers").select("email, trips!inner(user_id)").eq("trips.user_id", userId),
+          isStaff ? supabaseAdmin.from("clients").select("email")
+            : supabaseAdmin.from("clients").select("email").eq("user_id", userId),
+          isStaff ? supabaseAdmin.from("quote_requests").select("email")
+            : supabaseAdmin.from("quote_requests").select("email").eq("assigned_agent_id", userId),
+          isStaff ? supabaseAdmin.from("trip_travelers").select("email")
+            : supabaseAdmin.from("trip_travelers").select("email, trips!inner(user_id)").eq("trips.user_id", userId),
         ]);
         const permittedEmails = new Set(
           [...(ownedClients || []), ...(assignedLeads || []), ...(travelerRows || [])]
             .map((row: { email?: string | null }) => row.email?.toLowerCase())
             .filter(Boolean),
         );
-        if (clientId) {
+        if (clientId && !isStaff) {
           const { data: ownedClient } = await supabaseAdmin
             .from("clients").select("id, email").eq("id", clientId).eq("user_id", userId).maybeSingle();
           if (!ownedClient || ownedClient.email?.toLowerCase() !== normalizedRecipient) {
@@ -311,12 +314,12 @@ const handler = async (req: Request): Promise<Response> => {
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
             ${buildBannerHtml("Booking Confirmed! ✈️")}
             <div style="padding: 24px;">
-            <p style="color: #4b5563; line-height: 1.6;">Dear ${clientName},</p>
+            <p style="color: #4b5563; line-height: 1.6;">Dear ${escapeHtml(String(clientName))},</p>
             <p style="color: #4b5563; line-height: 1.6;">Great news! Your booking has been confirmed. Here are your trip details:</p>
             <div style="background-color: #f3f4f6; padding: 20px; border-radius: 8px; margin: 24px 0;">
-              <p style="margin: 8px 0; color: #374151;"><strong>Destination:</strong> ${templateData?.destination || "TBD"}</p>
-              <p style="margin: 8px 0; color: #374151;"><strong>Dates:</strong> ${templateData?.dates || "TBD"}</p>
-              <p style="margin: 8px 0; color: #374151;"><strong>Booking Reference:</strong> ${templateData?.reference || "TBD"}</p>
+              <p style="margin: 8px 0; color: #374151;"><strong>Destination:</strong> ${escapeHtml(String(templateData?.destination || "TBD"))}</p>
+              <p style="margin: 8px 0; color: #374151;"><strong>Dates:</strong> ${escapeHtml(String(templateData?.dates || "TBD"))}</p>
+              <p style="margin: 8px 0; color: #374151;"><strong>Booking Reference:</strong> ${escapeHtml(String(templateData?.reference || "TBD"))}</p>
             </div>
             <p style="color: #4b5563; line-height: 1.6;">We'll send you your detailed itinerary soon.</p>
             ${footerHtml}

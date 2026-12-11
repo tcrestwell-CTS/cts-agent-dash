@@ -48,7 +48,70 @@ serve(async (req) => {
 
     const stripe = new Stripe(stripeKey, { apiVersion: "2025-08-27.basil" });
 
-    const { amount_cents, currency, booking_id, trip_id, description } = await req.json();
+    const { booking_id, description } = await req.json();
+    if (typeof booking_id !== "string" || !booking_id) {
+      return new Response(JSON.stringify({ error: "booking_id is required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Use the caller-scoped client so booking access policies also apply.
+    const { data: booking, error: bookingError } = await supabase
+      .from("bookings")
+      .select("id, user_id, trip_id, duffel_offer_id")
+      .eq("id", booking_id)
+      .maybeSingle();
+    if (bookingError || !booking || booking.user_id !== user.id) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!booking.duffel_offer_id) {
+      return new Response(JSON.stringify({ error: "Booking has no flight offer" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const duffelToken = Deno.env.get("DUFFEL_API_TOKEN");
+    if (!duffelToken) throw new Error("Flight provider not configured");
+    const offerResponse = await fetch(
+      `https://api.duffel.com/air/offers/${encodeURIComponent(booking.duffel_offer_id)}`,
+      { headers: { Authorization: `Bearer ${duffelToken}`, "Duffel-Version": "v2" } },
+    );
+    if (!offerResponse.ok) throw new Error("Unable to validate flight fare");
+    const offer = (await offerResponse.json())?.data;
+    const fare = String(offer?.total_amount ?? "");
+    const currency = String(offer?.total_currency ?? "").toLowerCase();
+    if (
+      !/^\d+(?:\.\d{1,2})?$/.test(fare) ||
+      !/^[a-z]{3}$/.test(currency) ||
+      !offer?.expires_at ||
+      !Number.isFinite(Date.parse(offer.expires_at)) ||
+      Date.parse(offer.expires_at) <= Date.now()
+    ) {
+      return new Response(JSON.stringify({ error: "Invalid or expired flight offer" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (currency !== "usd") {
+      return new Response(JSON.stringify({ error: "Unsupported flight currency" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const [whole, fraction = ""] = fare.split(".");
+    const amount_cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+    if (!Number.isSafeInteger(amount_cents) || amount_cents < 50) {
+      return new Response(JSON.stringify({ error: "Invalid flight fare" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const trip_id = booking.trip_id;
 
     logPaymentAttempt(req, {
       page: 'create-flight-payment-intent',

@@ -68,12 +68,14 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
+    // Only user turns are accepted from the browser. Assistant answers are
+    // regenerated from the current, server-scoped CRM context on each request.
     const history = rawMessages
       .filter((m: { role?: string; content?: string }) =>
-        (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string" && m.content.trim()
+        m?.role === "user" && typeof m?.content === "string" && m.content.trim()
       )
       .slice(-12)
-      .map((m: { role: string; content: string }) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+      .map((m: { role: "user"; content: string }) => ({ role: "user" as const, content: m.content.slice(0, 4000) }));
 
     const lastUser = [...history].reverse().find((m) => m.role === "user");
     if (!lastUser) return json({ error: "Ask a question to get started." }, 400);
@@ -105,7 +107,8 @@ Deno.serve(async (req) => {
     const { data: clients } = await clientQ;
 
     const clientIds = (clients ?? []).map((c: { id: string }) => c.id);
-    const relevantClientIds = scopeClientId ? [scopeClientId] : clientIds;
+    // A scoped ID is useful only when the current assignment query returned it.
+    const relevantClientIds = clientIds;
 
     // --- Call notes ---
     let notesQ: any = supabaseAdmin
@@ -141,16 +144,19 @@ Deno.serve(async (req) => {
     }
     const { data: trips } = await tripQ;
 
-    // --- Portal messages ---
-    let msgQ: any = supabaseAdmin
-      .from("portal_messages")
-      .select("id, client_id, sender_type, message, created_at")
-      .order("created_at", { ascending: false })
-      .limit(20);
-    if (!isAdmin) msgQ = msgQ.eq("agent_user_id", user.id);
-    if (relevantClientIds.length) msgQ = msgQ.in("client_id", relevantClientIds);
-    else if (terms.length) msgQ = msgQ.or(orFilter(["message"], terms));
-    const { data: messages } = await msgQ;
+    // --- Portal messages: current client assignment, never the historical sender ---
+    let messages: any[] = [];
+    if (relevantClientIds.length) {
+      let msgQ: any = supabaseAdmin
+        .from("portal_messages")
+        .select("id, client_id, sender_type, message, created_at")
+        .in("client_id", relevantClientIds)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (!isAdmin) msgQ = msgQ.eq("agent_user_id", user.id);
+      const { data } = await msgQ;
+      messages = data ?? [];
+    }
 
     // --- Leads / quote requests ---
     let leadQ: any = supabaseAdmin

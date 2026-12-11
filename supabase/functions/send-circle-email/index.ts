@@ -198,6 +198,15 @@ Deno.serve(async (req) => {
         return json({ error: "subject, an https landing_url, and at most 500 recipients required" }, 400);
       }
 
+      // Never use a request-written address or client id without resolving it together.
+      const { data: clients, error: clientsError } = await supabase.from("clients").select("id, email");
+      if (clientsError) return json({ error: "Recipient validation failed" }, 500);
+      if (recipients.some((r) => !clients?.some((client) =>
+        client.id === r.id && String(client.email || "").trim().toLowerCase() === String(r.email || "").trim().toLowerCase()
+      ))) {
+        return json({ error: "Invitations must target existing CRM clients" }, 403);
+      }
+
       let sent = 0;
       for (const r of recipients) {
         if (!r.email) continue;

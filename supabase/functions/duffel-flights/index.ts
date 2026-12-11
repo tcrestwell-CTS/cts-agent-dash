@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { hasAnyRole } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,6 +64,30 @@ serve(async (req) => {
   try {
     const body = await req.json();
     const { action } = body;
+    const staff = await hasAnyRole(user.id, ["admin", "office_admin"]);
+    const authorizationDb = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { persistSession: false } },
+    );
+    const forbidden = () => new Response(JSON.stringify({ error: "Forbidden" }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
+    if (action === "search" && !staff) {
+      const { data: allowed, error: permissionError } = await authorizationDb.rpc(
+        "has_feature_permission",
+        { _user_id: user.id, _feature_key: "flight_search" },
+      );
+      if (permissionError || allowed !== true) return forbidden();
+    }
+
+    // External order IDs are not trustworthy ownership bindings because
+    // callers can create local flight records. Restrict these actions to staff.
+    if (["get_order", "cancel_order", "create_order_change", "confirm_order_change", "refetch_order"].includes(action) && !staff) {
+      return forbidden();
+    }
 
     // ── Search offers ──
     if (action === "search") {
@@ -357,6 +382,7 @@ serve(async (req) => {
         .eq("id", booking_id)
         .single();
       if (bErr || !booking) throw new Error("Booking not found");
+      if (booking.user_id !== user.id && !staff) return forbidden();
       if (!booking.duffel_offer_id) throw new Error("No Duffel offer ID on this booking");
 
       // Get the client from the trip (need real legal name + DOB for ticketing)

@@ -126,7 +126,7 @@ async function sendReceiptEmail(
       status: "sent",
     });
 
-    console.log("Receipt email sent to", client.email);
+      console.log("Receipt email sent");
   } catch (err) {
     console.error("Failed to send receipt email:", err);
   }

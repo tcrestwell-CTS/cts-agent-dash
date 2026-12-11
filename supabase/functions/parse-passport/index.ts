@@ -87,12 +87,16 @@ Deno.serve(async (req) => {
       if (portalToken) {
         const { data: session } = await supabaseAdmin
           .from("client_portal_sessions")
-          .select("id")
+          .select("id, client_id, portal_access_version")
           .eq("token", portalToken)
           .gt("expires_at", new Date().toISOString())
           .not("verified_at", "is", null)
           .maybeSingle();
-        if (session) authorized = true;
+        if (session) {
+          const { data: accessClient } = await supabaseAdmin
+            .from("clients").select("portal_access_version").eq("id", session.client_id).maybeSingle();
+          authorized = !!accessClient && accessClient.portal_access_version === session.portal_access_version;
+        }
       }
     }
 

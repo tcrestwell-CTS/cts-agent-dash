@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildXmlRequest, parseAdvisory, readTag, type XmlNode } from "../_shared/msc-xml.ts";
 import { parseSearchCruisesResponse } from "../_shared/msc-search-parse.ts";
 import { parseAgencyLoginResponse } from "../_shared/msc-agency-login.ts";
+import { hasAnyRole } from "../_shared/internal-auth.ts";
 
 /**
  * MSC Cruises API 3.0 proxy (Phase 2).
@@ -247,6 +248,9 @@ Deno.serve(async (req) => {
 
     const payload = await req.json().catch(() => ({}));
     const operation = String(payload?.operation ?? "");
+    if (operation === "retrieveBooking" && !(await hasAnyRole(user.id, ["admin", "office_admin"]))) {
+      return json({ error: "Forbidden" }, 403);
+    }
     const explicitCreds = operation === "agencyLogin" &&
       Boolean(payload?.params?.agencyId && payload?.params?.agentId && payload?.params?.password);
 

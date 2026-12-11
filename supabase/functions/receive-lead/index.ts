@@ -1,10 +1,11 @@
+import { getRequestUser, hasAnyRole, isInternalCaller } from "../_shared/internal-auth.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-webhook-secret',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-webhook-secret, x-agent-secret',
 };
 
 Deno.serve(async (req) => {
@@ -36,6 +37,35 @@ Deno.serve(async (req) => {
     );
   }
 
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  );
+  const integrationToken = url.searchParams.get('token') || req.headers.get('x-webhook-secret') || '';
+  let integrationAuthorized = false;
+  if (integrationToken.length >= 20) {
+    const { data: integration } = await supabase
+      .from('webhook_configurations')
+      .select('id')
+      .eq('user_id', agentUserId)
+      .eq('inbound_token', integrationToken)
+      .maybeSingle();
+    integrationAuthorized = !!integration;
+  }
+
+  const internal = isInternalCaller(req);
+  const user = internal || integrationAuthorized ? null : await getRequestUser(req);
+  if (!internal && !integrationAuthorized && !user) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  if (user && user.id !== agentUserId && !(await hasAnyRole(user.id, ['admin', 'office_admin']))) {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   let payload: Record<string, unknown>;
   try {
     payload = await req.json();
@@ -63,11 +93,6 @@ Deno.serve(async (req) => {
       );
     }
   }
-
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  );
 
   const leadId = typeof payload.lead_id === 'string' ? payload.lead_id : null;
 

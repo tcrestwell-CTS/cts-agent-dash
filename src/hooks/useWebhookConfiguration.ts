@@ -9,6 +9,7 @@ interface WebhookConfig {
   http_method: string;
   data_format: string;
   is_active: boolean;
+  inbound_token: string;
   created_at: string;
   updated_at: string;
 }

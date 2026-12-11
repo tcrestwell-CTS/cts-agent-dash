@@ -33,10 +33,25 @@ serve(async (req) => {
   }
 
   try {
-    const { lineUserId } = await req.json();
-    if (!lineUserId) {
-      return new Response(JSON.stringify({ error: "lineUserId required" }), {
+    const { lineUserId, idToken } = await req.json();
+    if (!lineUserId || typeof idToken !== "string" || !idToken) {
+      return new Response(JSON.stringify({ error: "Verified LINE identity required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const liffId = Deno.env.get("LINE_LIFF_ID") || "";
+    const channelId = Deno.env.get("LINE_CHANNEL_ID") || liffId.split("-")[0];
+    if (!channelId) throw new Error("LINE channel is not configured");
+    const verifyRes = await fetch("https://api.line.me/oauth2/v2.1/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ id_token: idToken, client_id: channelId }),
+    });
+    const verified = await verifyRes.json().catch(() => ({}));
+    if (!verifyRes.ok || verified.sub !== lineUserId || verified.aud !== channelId) {
+      return new Response(JSON.stringify({ error: "LINE identity verification failed" }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 

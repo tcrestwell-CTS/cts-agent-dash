@@ -1,4 +1,5 @@
 import { EventRsvpList } from "@/components/group/EventRsvp";
+import DOMPurify from "dompurify";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
@@ -39,6 +40,12 @@ import {
   Sparkles,
   Search,
 } from "lucide-react";
+
+const cleanRichText = (html: string) => DOMPurify.sanitize(html, {
+  ALLOWED_TAGS: ["p", "br", "b", "strong", "i", "em", "u", "ul", "ol", "li", "h1", "h2", "h3", "blockquote", "a"],
+  ALLOWED_ATTR: ["href", "target", "rel"],
+});
+const escapeRichText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 
 // ─── Types ────────────────────────────────────────────
 interface FeatureImage {
@@ -199,7 +206,7 @@ const GroupLandingBuilder = () => {
   // ─── Overview rich-text init ──────────────────────
   useEffect(() => {
     if (overviewRef.current && landingDescription && !overviewRef.current.innerHTML) {
-      overviewRef.current.innerHTML = landingDescription;
+      overviewRef.current.innerHTML = cleanRichText(landingDescription);
     }
   }, [landingDescription, loading]);
 
@@ -244,7 +251,7 @@ const GroupLandingBuilder = () => {
   // ─── Save all ─────────────────────────────────────
   const handleSave = async () => {
     setSaving(true);
-    const overviewHtml = overviewRef.current?.innerHTML || landingDescription;
+    const overviewHtml = cleanRichText(overviewRef.current?.innerHTML || landingDescription);
     const content: LandingContent = {
       feature_images: featureImages,
       additional_sections: additionalSections,
@@ -299,7 +306,7 @@ const GroupLandingBuilder = () => {
       if (data?.error) throw new Error(data.error);
       const text = String(data?.overview || "").trim();
       if (!text) throw new Error("The AI returned an empty response");
-      const html = text.split(/\n{2,}/).map((p: string) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+      const html = cleanRichText(escapeRichText(text).split(/\n{2,}/).map((p: string) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join(""));
       if (overviewRef.current) overviewRef.current.innerHTML = html;
       setLandingDescription(html);
       toast.success("Overview drafted — review and edit before saving");
@@ -675,6 +682,10 @@ const GroupLandingBuilder = () => {
             <div
               ref={overviewRef}
               contentEditable
+              onPaste={(e) => {
+                e.preventDefault();
+                document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+              }}
               suppressContentEditableWarning
               className="min-h-[200px] rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 prose prose-sm max-w-none"
               style={{ wordBreak: "break-word" }}

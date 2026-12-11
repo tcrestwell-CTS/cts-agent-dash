@@ -168,7 +168,7 @@ Deno.serve(async (req) => {
               </table>` : ''}
 
               ${booking_ref ? `
-              <p style="font-size:14px;color:#6b7280;margin:0 0 24px;">Booking Reference: <strong>${booking_ref}</strong></p>` : ''}
+              <p style="font-size:14px;color:#6b7280;margin:0 0 24px;">Booking Reference: <strong>${escapeHtml(String(booking_ref))}</strong></p>` : ''}
 
               <!-- CTA Button (Outlook-safe) -->
               <table width="100%" cellpadding="0" cellspacing="0">

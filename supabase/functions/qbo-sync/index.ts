@@ -44,6 +44,14 @@ serve(async (req) => {
   }
 
   const userId = claimsData.claims.sub as string;
+  const { data: callerRoleRows } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId);
+  const callerRoles = new Set((callerRoleRows ?? []).map((r: any) => r.role));
+  const isAdmin = callerRoles.has("admin");
+  const canUseSharedConnection = ["admin", "office_admin", "bookkeeper"]
+    .some((role) => callerRoles.has(role));
 
   // ── Get QBO connection ─────────────────────────────────────────────
   // First try this user's own active connection. If none exists and the
@@ -57,15 +65,6 @@ serve(async (req) => {
     .maybeSingle();
 
   if (!connection) {
-    const { data: roleRows } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId);
-    const roles = (roleRows ?? []).map((r: any) => r.role);
-    const canUseSharedConnection = roles.some((r: string) =>
-      ["admin", "office_admin", "bookkeeper"].includes(r)
-    );
-
     if (canUseSharedConnection) {
       const { data: sharedConn } = await supabaseAdmin
         .from("qbo_connections")
@@ -233,6 +232,12 @@ serve(async (req) => {
     // role mappings + default credit card so postings stop failing.
     if (urlPath === "ensure-finance-accounts" && req.method === "POST") {
       const jsonHeaders = { ...corsHeaders, "Content-Type": "application/json" };
+      if (!isAdmin) {
+        return new Response(JSON.stringify({ error: "Administrator access required" }), {
+          status: 403,
+          headers: jsonHeaders,
+        });
+      }
 
       const findAccount = async (name: string) => {
         const r = await fetch(
@@ -1557,6 +1562,12 @@ serve(async (req) => {
     // ── GET ?action=stripe-payouts ────────────────────────────────────
     // Fetch real Stripe payouts from the Stripe API
     if (urlPath === "stripe-payouts" && req.method === "GET") {
+      if (!isAdmin) {
+        return new Response(JSON.stringify({ error: "Administrator access required" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY");
       if (!STRIPE_SECRET_KEY) {
         return new Response(

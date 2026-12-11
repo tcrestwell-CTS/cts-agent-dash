@@ -531,7 +531,8 @@ Deno.serve(async (req) => {
         const nights = Number(date.nights) || 3;
         const normalizedEmail = email.toLowerCase().trim();
         const travelerName = guestNames[0];
-        let { data: existingClient } = await supabaseAdmin.from("clients").select("id").eq("user_id", parentTrip.user_id).eq("email", normalizedEmail).maybeSingle();
+        // Public selections must not claim an existing CRM identity by email.
+        let existingClient: { id: string } | null = null;
         const nameParts = travelerName.trim().split(/\s+/);
         const resortFirst = nameParts[0] || travelerName;
         const resortLast = nameParts.slice(1).join(" ") || null;
@@ -715,11 +716,10 @@ Deno.serve(async (req) => {
         }
 
         const normalizedEmail = email.toLowerCase().trim();
-        const { data: existingClient } = await supabaseAdmin.from("clients").select("id").eq("user_id", parentTrip.user_id).eq("email", normalizedEmail).maybeSingle();
         const { data: proposal, error: proposalError } = await supabaseAdmin.from("group_proposal_selections").insert({
           trip_id: parentTrip.id,
           user_id: parentTrip.user_id,
-          client_id: existingClient?.id || null,
+          client_id: null,
           traveler_name: travelerName,
           second_traveler_name: clean(body.second_traveler_name, 120) || null,
           email: normalizedEmail,
@@ -835,45 +835,34 @@ Deno.serve(async (req) => {
 
       // Find or create the client in the agent's CRM
       const clientName = `${first_name.trim()}${last_name ? " " + last_name.trim() : ""}`;
-      let clientId: string;
-
-      const { data: existingClient } = await supabaseAdmin
+      // Create a distinct guest record. An unverified public email must never
+      // attach a new trip to an existing client's identity.
+      const { data: newClient, error: clientErr } = await supabaseAdmin
         .from("clients")
+        .insert({
+          user_id: parentTrip.user_id,
+          name: clientName,
+          first_name: first_name.trim(),
+          last_name: last_name?.trim() || null,
+          email: email.toLowerCase().trim(),
+          phone: phone?.trim() || null,
+          status: "active",
+          lead_source: "group_landing",
+        })
         .select("id")
-        .eq("user_id", parentTrip.user_id)
-        .eq("email", email.toLowerCase().trim())
-        .maybeSingle();
+        .single();
 
-      if (existingClient) {
-        clientId = existingClient.id;
-      } else {
-        const { data: newClient, error: clientErr } = await supabaseAdmin
-          .from("clients")
-          .insert({
-            user_id: parentTrip.user_id,
-            name: clientName,
-            first_name: first_name.trim(),
-            last_name: last_name?.trim() || null,
-            email: email.toLowerCase().trim(),
-            phone: phone?.trim() || null,
-            status: "active",
-            lead_source: "group_landing",
-          })
-          .select("id")
-          .single();
-
-        if (clientErr || !newClient) {
-          console.error("Failed to create client:", clientErr);
-          return new Response(
-            JSON.stringify({ error: "Failed to process signup" }),
-            {
-              status: 500,
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            }
-          );
-        }
-        clientId = newClient.id;
+      if (clientErr || !newClient) {
+        console.error("Failed to create client:", clientErr);
+        return new Response(
+          JSON.stringify({ error: "Failed to process signup" }),
+          {
+            status: 500,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
       }
+      const clientId = newClient.id;
 
       // Create the sub-trip
       const { data: subTrip, error: subTripErr } = await supabaseAdmin

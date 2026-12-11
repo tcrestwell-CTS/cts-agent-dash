@@ -489,7 +489,7 @@ const handler = async (req: Request): Promise<Response> => {
       // Validate portal session
       const { data: session } = await supabaseAdmin
         .from("client_portal_sessions")
-        .select("client_id")
+        .select("client_id, portal_access_version")
         .eq("token", portalToken)
         .gt("expires_at", new Date().toISOString())
         .not("verified_at", "is", null)
@@ -497,6 +497,14 @@ const handler = async (req: Request): Promise<Response> => {
 
       if (!session) {
         return new Response(JSON.stringify({ error: "Invalid session" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: accessClient } = await supabaseAdmin
+        .from("clients").select("portal_access_version").eq("id", session.client_id).maybeSingle();
+      if (!accessClient || accessClient.portal_access_version !== session.portal_access_version) {
+        return new Response(JSON.stringify({ error: "Portal access has been reset" }), {
           status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
