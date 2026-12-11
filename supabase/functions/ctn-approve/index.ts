@@ -55,113 +55,89 @@ function generateToken(): string {
   return Array.from(array, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Fetches the two onboarding PDFs from Supabase Storage and emails them.
-// Shared by: new-invitation flow, existing-user flow, and docs_only mode
-// (fired by the Stripe webhook once payment confirms for an already-approved applicant).
+type OnboardingDocsResult = {
+  docs_sent: boolean;
+  docs_missing: string[];
+  docs_error: string | null;
+};
+
+// Shared by invitation, existing-user and docs_only flows; never sends an empty guide email.
 async function sendOnboardingDocs(
   supabase: any,
   email: string,
   firstName: string | undefined
-): Promise<boolean> {
+): Promise<OnboardingDocsResult> {
+  const result: OnboardingDocsResult = { docs_sent: false, docs_missing: [], docs_error: null };
+  const docs = [
+    { path: "onboarding/CTN_Agent_Setup_Guide.pdf", label: "CTN Agent Setup Guide" },
+    { path: "onboarding/CareerOverview_BecomingATravelAdvisor.pdf", label: "Career Overview: Becoming a Travel Advisor" },
+    { path: "CTN-Association-Accreditation-Guide.pdf", label: "CTN Association Accreditation Guide" },
+  ];
+  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[char] || char));
+
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceKey) throw new Error("Onboarding email service is not configured");
 
-    const docs = [
-      { filename: "CTN_IC_Agent_Onboarding_Guide_2026.pdf", path: "onboarding-guide.pdf" },
-      { filename: "CTN_Agent_Setup_Guide_2026.pdf",          path: "setup-guide.pdf" },
-    ];
-
-    const attachments: Array<{ filename: string; content: string }> = [];
-
+    const guides: Array<{ url: string; label: string }> = [];
     for (const doc of docs) {
-      const fileRes = await fetch(
-        `${supabaseUrl}/storage/v1/object/agent-documents/${doc.path}`,
-        { headers: { "Authorization": `Bearer ${serviceKey}`, "apikey": serviceKey } }
-      );
-      if (fileRes.ok) {
-        const arrayBuffer = await fileRes.arrayBuffer();
-        const uint8 = new Uint8Array(arrayBuffer);
-        const b64 = btoa(uint8.reduce((data, byte) => data + String.fromCharCode(byte), ""));
-        attachments.push({ filename: doc.filename, content: b64 });
-      } else {
-        console.warn(`[ctn-approve] Could not load ${doc.path}: ${fileRes.status}`);
+      try {
+        const { data, error } = await supabase.storage
+          .from("agent-documents")
+          .createSignedUrl(doc.path, 60 * 60 * 24 * 7);
+        if (error || !data?.signedUrl) throw new Error("Guide signing failed");
+        guides.push({ url: data.signedUrl, label: doc.label });
+      } catch {
+        result.docs_missing.push(doc.path);
+        console.warn(`[ctn-approve] Could not sign onboarding guide: ${doc.path}`);
       }
     }
 
-    // BUG FIX: this previously did `if (attachments.length === 0) return;`
-    // — meaning if the PDFs weren't in the bucket yet (e.g. never uploaded),
-    // the function went completely silent: no email, no error surfaced
-    // anywhere, no record that anything was even attempted. Confirmed this
-    // happened for at least one real agent whose payment/approval completed
-    // with zero onboarding email ever sent. Now it always sends something —
-    // the honest version of the email when attachments are missing, rather
-    // than claiming documents are attached when they aren't.
-    const allDocsFound = attachments.length === docs.length;
-    const missingDocs = docs.filter((_, i) => !attachments.some((a) => a.filename === docs[i].filename));
-    if (!allDocsFound) {
-      console.warn(
-        `[ctn-approve] Sending onboarding email WITHOUT full attachments for ${email} — missing: ${missingDocs.map(d => d.path).join(", ")}. Upload these to the agent-documents bucket.`,
-      );
+    if (guides.length === 0) {
+      result.docs_error = "No onboarding guides could be signed; document email was not sent";
+      return result;
     }
 
-    const bodyIntro = allDocsFound
-      ? `Your subscription is confirmed! Attached are two important documents to help you get started:`
-      : `Your subscription is confirmed! Your onboarding documents are being finalized and will follow in a separate email shortly — in the meantime, here's what to expect:`;
-
-    const docsRes = await fetch(
-      `${supabaseUrl}/functions/v1/send-email`,
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${serviceKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          to:       email,
-          subject:  "Welcome to Crestwell Travel Network — Your Onboarding Documents",
-          template: "custom",
-          customHtml: `
-            <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#1e293b;">
-              <div style="background:#1a2744;padding:28px 32px;border-radius:10px 10px 0 0;">
-                <h2 style="color:#c9a84c;margin:0;">Your Onboarding Documents</h2>
-                <p style="color:rgba(255,255,255,0.6);margin:6px 0 0;font-size:13px;">Crestwell Travel Network · Host Agency</p>
-              </div>
-              <div style="padding:28px 32px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 10px 10px;">
-                <p style="font-size:14px;line-height:1.7;color:#374151;">Hi ${firstName || "there"},</p>
-                <p style="font-size:14px;line-height:1.7;color:#374151;">
-                  ${bodyIntro}
-                </p>
-                <ul style="font-size:13px;line-height:2;color:#475569;padding-left:20px;">
-                  <li><strong>IC Agent Onboarding Guide</strong> — Your complete reference for policies, commission structure, compliance, and support</li>
-                  <li><strong>New Agent Setup Guide</strong> — Step-by-step platform walkthrough to get you up and running quickly</li>
-                </ul>
-                <p style="font-size:14px;line-height:1.7;color:#374151;">
-                  Once you activate your account, start with the <strong>Platform Basics</strong> training module.
-                </p>
-                <p style="font-size:13px;color:#6b7280;margin-top:24px;">
-                  Questions? Email us at <a href="mailto:agents@crestwellgetaways.com" style="color:#c9a84c;">agents@crestwellgetaways.com</a>
-                  or call <a href="tel:8885086893" style="color:#c9a84c;">888.508.6893</a>.
-                </p>
-                <p style="font-size:14px;margin-top:20px;">Welcome aboard,<br/><strong>Crestwell Travel Network</strong></p>
-              </div>
-            </div>
-          `,
-          attachments,
-        }),
-      }
-    );
-
+    const docsRes = await fetch(`${supabaseUrl}/functions/v1/send-email`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${serviceKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: email,
+        subject: "Welcome to Crestwell Travel Network — Your Onboarding Documents",
+        template: "custom",
+        replyTo: "agents@crestwellgetaways.com",
+        customHtml: `
+          <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
+            <p>Hi ${escapeHtml(firstName || "there")},</p>
+            <p>Your subscription is confirmed! Your onboarding guides are available below.</p>
+            <h3>Step 1: Review your onboarding guides</h3>
+            <ul>${guides.map((guide) => `<li><a href="${escapeHtml(guide.url)}">${guide.label}</a></li>`).join("")}</ul>
+            <p>Start with the CTN Agent Setup Guide. Download links are valid for 7 days.</p>
+            ${result.docs_missing.length ? "<p>Some guides are temporarily unavailable. Please contact us for the remaining documents.</p>" : ""}
+            <h3>Step 2: Complete your IC onboarding profile</h3>
+            <p><a href="https://www.crestwelltravels.com/onboarding">Complete your IC onboarding profile</a></p>
+            <p>Once you activate your account, start with the Platform Basics training module.</p>
+            <p>Questions? Email <a href="mailto:agents@crestwellgetaways.com">agents@crestwellgetaways.com</a>
+              or call <a href="tel:8885086893">888.508.6893</a>.</p>
+            <p>Welcome aboard,<br><strong>Crestwell Travel Network</strong></p>
+          </div>`,
+      }),
+    });
+    await docsRes.text();
     if (!docsRes.ok) {
-      console.error("[ctn-approve] Document email failed:", await docsRes.text());
-      return false;
-    } else {
-      console.log("[ctn-approve] ✓ Onboarding documents sent to", email);
-      return true;
+      result.docs_error = `Onboarding document email failed (HTTP ${docsRes.status})`;
+      console.error(`[ctn-approve] ${result.docs_error}`);
+      return result;
     }
-  } catch (docErr) {
-    console.error("[ctn-approve] Document send error:", docErr);
-    return false;
+    result.docs_sent = true;
+    return result;
+  } catch (error) {
+    result.docs_error = error instanceof Error ? error.message : "Onboarding document email failed";
+    console.error(`[ctn-approve] ${result.docs_error}`);
+    return result;
   }
 }
 
@@ -382,20 +358,23 @@ serve(async (req) => {
 
       const inviteUrl = `https://app.crestwelltravels.com/auth`;
 
-      const docsSent = skip_docs ? false : await sendOnboardingDocs(supabase, email, first_name);
+      const docsResult: OnboardingDocsResult = skip_docs
+        ? { docs_sent: false, docs_missing: [], docs_error: null }
+        : await sendOnboardingDocs(supabase, email, first_name);
 
       await notifyIcOnboardingSynced(email);
       await finishApprovalLog(supabase, approvalLogId, {
         status: "succeeded",
         agent_user_id: existingUser.id,
         completed_at: new Date().toISOString(),
-        details: { docs_sent: docsSent, docs_skipped: skip_docs },
+        error: docsResult.docs_error,
+        details: { ...docsResult, docs_skipped: skip_docs },
       });
       return new Response(
         JSON.stringify({
           success: true, email, tier: commissionTier, invite_url: inviteUrl,
           note: "existing_user_role_updated",
-          docs_sent: docsSent,
+          docs_sent: docsResult.docs_sent,
         }),
         { status: 200, headers: responseHeaders }
       );
@@ -405,13 +384,16 @@ serve(async (req) => {
     //    applicant. Skip invite/role setup entirely, just send the docs. ────
     if (docs_only) {
       approvalLogId = await startApprovalLog(supabase, input, "docs_only");
-      const docsSent = await sendOnboardingDocs(supabase, email, first_name);
-      if (!docsSent) throw new Error("Onboarding email failed and is eligible for retry");
+      const docsResult = await sendOnboardingDocs(supabase, email, first_name);
+      if (!docsResult.docs_sent) {
+        await finishApprovalLog(supabase, approvalLogId, { details: docsResult });
+        throw new Error(docsResult.docs_error || "Onboarding email failed and is eligible for retry");
+      }
       await notifyIcOnboardingSynced(email);
       await finishApprovalLog(supabase, approvalLogId, {
         status: "succeeded",
         completed_at: new Date().toISOString(),
-        details: { docs_sent: true },
+        details: docsResult,
       });
       return new Response(
         JSON.stringify({ success: true, email, docs_sent: true, note: "docs_only" }),
@@ -522,9 +504,9 @@ serve(async (req) => {
     }
 
     // ── Send onboarding documents ──────────────────────────────────────────
-    let docsSent = false;
+    let docsResult: OnboardingDocsResult = { docs_sent: false, docs_missing: [], docs_error: null };
     if (!skip_docs) {
-      docsSent = await sendOnboardingDocs(supabase, email, first_name);
+      docsResult = await sendOnboardingDocs(supabase, email, first_name);
     } else {
       console.log(`[ctn-approve] skip_docs=true for ${email} — docs will send once payment is confirmed`);
     }
@@ -534,7 +516,8 @@ serve(async (req) => {
     await finishApprovalLog(supabase, approvalLogId, {
       status: "succeeded",
       completed_at: new Date().toISOString(),
-      details: { docs_sent: docsSent, docs_skipped: skip_docs },
+      error: docsResult.docs_error,
+      details: { ...docsResult, docs_skipped: skip_docs },
     });
 
     return new Response(
