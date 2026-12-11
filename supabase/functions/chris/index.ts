@@ -296,7 +296,7 @@ async function sendNurtureEmail(db: any, nurtureStep: any, trip: any, client: an
     status:    'sent',
   });
 
-  console.log(`✓ Nurture ${nurtureStep.step} → ${client.email} | ${emailData.id}`);
+  console.log("Nurture email sent");
   return true;
 }
 

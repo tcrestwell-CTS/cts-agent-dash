@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { resolveBrandRow } from "../_shared/agent-branding.ts";
+import { escapeHtml } from "../_shared/rentalEmail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -654,7 +655,7 @@ const handler = async (req: Request): Promise<Response> => {
               metadata: { trip_id: tripId, itinerary_id: itineraryId, source: "portal-data" },
             });
 
-            console.log("Itinerary approval email sent to agent:", agentEmail, sendRes?.error || "");
+            console.log("Itinerary approval notification:", sendRes?.error ? "failed" : "sent");
           }
         } else {
           console.warn("RESEND_API_KEY missing — agent approval email not sent");
@@ -838,9 +839,9 @@ const handler = async (req: Request): Promise<Response> => {
                 html: `
                   <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">
                     <h2 style="color:#1a1a2e;">New Client Message</h2>
-                    <p><strong>${client.name}</strong> sent you a message via the client portal:</p>
+                    <p><strong>${escapeHtml(client.name)}</strong> sent you a message via the client portal:</p>
                     <div style="background:#f4f4f5;border-radius:8px;padding:16px;margin:16px 0;">
-                      <p style="margin:0;white-space:pre-wrap;">${message.trim()}</p>
+                      <p style="margin:0;white-space:pre-wrap;">${escapeHtml(message.trim())}</p>
                     </div>
                     <p style="color:#6b7280;font-size:14px;">Log in to your dashboard to reply.</p>
                   </div>
@@ -1212,12 +1213,27 @@ const handler = async (req: Request): Promise<Response> => {
         });
       }
 
-      // Verify the item belongs to the option block
+      // Both the option block and item must belong to the authorized trip.
+      const { data: blockCheck } = await supabase
+        .from("option_blocks")
+        .select("id")
+        .eq("id", optionBlockId)
+        .eq("trip_id", tripId)
+        .maybeSingle();
+
+      if (!blockCheck) {
+        return new Response(JSON.stringify({ error: "Invalid option selection" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Verify the item belongs to the option block and the same trip.
       const { data: itemCheck } = await supabase
         .from("itinerary_items")
         .select("id, title, option_block_id")
         .eq("id", selectedItemId)
         .eq("option_block_id", optionBlockId)
+        .eq("trip_id", tripId)
         .single();
 
       if (!itemCheck) {

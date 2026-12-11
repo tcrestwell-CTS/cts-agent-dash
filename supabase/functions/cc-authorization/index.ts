@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { logPaymentAttempt } from "../_shared/payment-ip-log.ts";
+import { decodeSignature } from "./signature.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -153,6 +154,18 @@ const handler = async (req: Request): Promise<Response> => {
         });
       }
 
+      // Validate optional signature before encryption or any storage write.
+      let signatureBytes: Uint8Array | null = null;
+      if (signature_data) {
+        try {
+          signatureBytes = decodeSignature(signature_data);
+        } catch (error) {
+          return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Invalid signature image" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+
       // Encrypt sensitive fields
       const [encCardNumber, encCvv, encExpiry] = await Promise.all([
         encrypt(cleanCard),
@@ -166,18 +179,11 @@ const handler = async (req: Request): Promise<Response> => {
 
       // Save signature if provided
       let signatureUrl = null;
-      if (signature_data) {
-        // signature_data is base64 data URL
-        const base64Data = signature_data.split(",")[1];
-        const binaryStr = atob(base64Data);
-        const bytes = new Uint8Array(binaryStr.length);
-        for (let i = 0; i < binaryStr.length; i++) {
-          bytes[i] = binaryStr.charCodeAt(i);
-        }
+      if (signatureBytes) {
         const fileName = `${auth.id}_signature.png`;
         const { error: uploadError } = await supabaseAdmin.storage
           .from("cc-signatures")
-          .upload(fileName, bytes, { contentType: "image/png", upsert: true });
+          .upload(fileName, signatureBytes, { contentType: "image/png", upsert: true });
 
         if (!uploadError) {
           const { data: urlData } = supabaseAdmin.storage
@@ -366,7 +372,7 @@ const handler = async (req: Request): Promise<Response> => {
           });
         }
       } else {
-        console.log("cc-authorization decrypt: OAuth-only user, skipping password gate", user.email);
+        console.log("cc-authorization decrypt: OAuth identity verified");
       }
 
       // Get the authorization: owner, or admin/office admin

@@ -686,7 +686,7 @@ const handler = async (req: Request): Promise<Response> => {
         throw new Error("Invalid template type");
     }
 
-    console.log(`Sending ${template} email to ${to}`);
+    console.log("Sending email");
 
     // Helper to decode base64 in Deno (no Node Buffer)
     const base64ToUint8Array = (b64: string): Uint8Array => {

@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPA_URL     = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPA_SVC     = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const AGENT_SECRET = Deno.env.get("CW_AGENT_SECRET") || "crestwell-agent-2024";
+const AGENT_SECRET = Deno.env.get("CW_AGENT_SECRET");
 const RESEND_KEY   = Deno.env.get("RESEND_API_KEY") ?? "";
 
 const CORS = {
@@ -27,7 +27,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   const incomingSecret = req.headers.get("x-agent-secret") ?? "";
-  let authed = incomingSecret === AGENT_SECRET;
+  let authed = Boolean(AGENT_SECRET && incomingSecret === AGENT_SECRET);
 
   // Also allow authenticated Supabase users (so the dashboard panel works without knowing the secret)
   if (!authed) {

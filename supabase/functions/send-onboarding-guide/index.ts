@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { escapeHtml } from '../_shared/rentalEmail.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -54,7 +55,7 @@ Deno.serve(async (req) => {
       signedGuides.push({ url: signed.signedUrl, label: g.label });
     }
 
-    const name = full_name || 'there';
+    const name = escapeHtml(full_name || 'there');
     const html = `<!DOCTYPE html><html><body style="font-family:'Segoe UI',Arial,sans-serif;background:#f4f6f8;padding:40px;">
   <table width="560" cellpadding="0" cellspacing="0" align="center" style="background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
     <tr><td style="background:linear-gradient(135deg,#0d1b2a,#1b3a5c);padding:32px;text-align:center;">
