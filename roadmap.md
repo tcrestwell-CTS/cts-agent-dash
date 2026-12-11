@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] Repair the confirmed uninvited-account admission, invitation-recipient, financial authorization, catalog/staff-view access gaps, stale booking queries, and the two Project monitoring warnings; awaiting approval of the security repair plan because access changes affect existing advisors and trusted financial automation.
 - [x] Trace uninvited Lucy accounts and document the likely public-signup/self-profile admission path, invitation/financial authorization gaps, fresh quick/database/dependency scans and historical-log limits in docs/lucy-account-security-review.md; no application/security-policy changes made during the audit.
 - [x] Block the two additional Lucy accounts approved by Tim; all three accounts verified banned with zero sessions, active refresh tokens or roles; no records deleted and temporary revocation functions removed.
 - [ ] Review the deeper security scan started December 11 and report its results; blocked by the scan still running.
