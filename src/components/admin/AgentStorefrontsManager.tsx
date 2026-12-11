@@ -46,7 +46,15 @@ export const AgentStorefrontsManager = () => {
       console.error("Failed to load storefronts:", error);
       toast.error("Unable to load agent storefronts");
     } else {
-      setRows(((data ?? []) as StorefrontRow[]).filter((r) => !isHiddenAgent(r.user_id)));
+      // Only people with an approved team role are agents; role-less logins
+      // (pending sign-ups, client portal users) never get a storefront row.
+      const { data: roleRows } = await supabase.from("user_roles").select("user_id");
+      const agentIds = new Set((roleRows ?? []).map((r: { user_id: string }) => r.user_id));
+      setRows(
+        ((data ?? []) as StorefrontRow[]).filter(
+          (r) => !isHiddenAgent(r.user_id) && agentIds.has(r.user_id),
+        ),
+      );
     }
     setLoading(false);
   };
