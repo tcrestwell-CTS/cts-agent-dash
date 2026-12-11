@@ -130,7 +130,15 @@ export function useOnlineAgents() {
       return;
     }
 
-    const userIds = sessions.map((s) => s.user_id).filter((id) => id !== user.id);
+    const candidateIds = [...new Set(sessions.map((s) => s.user_id).filter((id) => id !== user.id))];
+    // Only approved team members (users with a role) appear in team chat.
+    const checks = await Promise.all(
+      candidateIds.map(async (id) => {
+        const { data } = await (supabase.rpc as any)("is_team_member", { _user_id: id });
+        return data === true ? id : null;
+      })
+    );
+    const userIds = checks.filter((id): id is string => !!id);
     if (userIds.length === 0) {
       setAgents([]);
       return;
