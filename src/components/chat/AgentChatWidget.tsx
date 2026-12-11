@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 /**
  * AgentChatWidget — Enhanced AI Chat with:
  *
@@ -159,7 +160,23 @@ function AgentChatWidgetInner() {
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const onlineAgents = useOnlineAgents();
-  const { data: teamProfiles = [] } = useTeamProfiles();
+  const { data: allTeamProfiles = [] } = useTeamProfiles();
+  // Only approved agents (users with a role) are listed in team chat.
+  const { data: approvedIds } = useQuery({
+    queryKey: ["chat-approved-agents", allTeamProfiles.map((p: any) => p.user_id).join(",")],
+    enabled: allTeamProfiles.length > 0,
+    queryFn: async () => {
+      const ids = [...new Set(allTeamProfiles.map((p: any) => p.user_id).filter(Boolean))] as string[];
+      const res = await Promise.all(
+        ids.map(async (id) => {
+          const { data } = await (supabase.rpc as any)("is_team_member", { _user_id: id });
+          return data === true ? id : null;
+        })
+      );
+      return new Set(res.filter(Boolean) as string[]);
+    },
+  });
+  const teamProfiles = approvedIds ? allTeamProfiles.filter((p: any) => approvedIds.has(p.user_id)) : [];
   // Everyone on the team, online first — DM threads with offline agents were
   // previously invisible because the menu only listed online sessions.
   const onlineIds = new Set(onlineAgents.map((a) => a.user_id));
