@@ -92,6 +92,8 @@ const Auth = () => {
           error: profileError?.message,
         });
 
+        if (profileError) throw profileError;
+
         if (existingProfile) {
           if (nextPath) {
             window.location.href = window.location.origin + nextPath;
@@ -134,8 +136,7 @@ const Auth = () => {
           });
 
           if (tokenInvite && new Date(tokenInvite.expires_at) > new Date()) {
-            if (tokenInvite.email === userEmail) {
-              hasValidInvitation = true;
+            if (tokenInvite.email.toLowerCase() === userEmail) {
               devLog("[Auth] Token matches, accepting invitation via RPC");
               const { data, error } = await supabase.rpc("accept_invitation", {
                 invitation_token: inviteToken,
@@ -151,10 +152,10 @@ const Auth = () => {
 
               if (error) {
                 devError("[Auth] Error accepting invitation via token:", error);
-                toast.error("Failed to accept invitation. Please try again.");
-              } else if (data) {
-                toast.success("Welcome! Your account has been set up.");
+                throw error;
               }
+              if (data !== true) throw new Error("Invitation acceptance failed");
+              hasValidInvitation = true;
             } else {
               devLog("[Auth] Email mismatch - invitation email does not match user email");
               toast.error("This invitation was sent to a different email address.");
@@ -187,7 +188,6 @@ const Auth = () => {
           });
 
           if (emailInvite && new Date(emailInvite.expires_at) > new Date()) {
-            hasValidInvitation = true;
             devLog("[Auth] Email invitation valid, accepting via RPC");
             const { data, error } = await supabase.rpc("accept_invitation", {
               invitation_token: emailInvite.token,
@@ -203,10 +203,10 @@ const Auth = () => {
 
             if (error) {
               devError("[Auth] Error accepting invitation via email:", error);
-              toast.error("Failed to accept invitation. Please try again.");
-            } else if (data) {
-              toast.success("Welcome! Your account has been set up.");
+              throw error;
             }
+            if (data !== true) throw new Error("Invitation acceptance failed");
+            hasValidInvitation = true;
           } else {
             devLog("[Auth] No valid email-based invitation found");
           }
@@ -221,6 +221,16 @@ const Auth = () => {
           setIsValidating(false);
           return;
         }
+
+        const { data: acceptedProfile, error: acceptedProfileError } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (acceptedProfileError || !acceptedProfile) {
+          throw acceptedProfileError || new Error("Advisor membership was not created");
+        }
+        toast.success("Welcome! Your account has been set up.");
 
         const { data: rolesAfter } = await supabase
           .from("user_roles")
@@ -249,9 +259,11 @@ const Auth = () => {
     setIsSigningIn(true);
     try {
       const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: nextPath
-          ? `${window.location.origin}/auth?next=${encodeURIComponent(nextPath)}`
-          : window.location.origin,
+        redirect_uri: `${window.location.origin}/auth${
+          inviteToken
+            ? `?invite=${encodeURIComponent(inviteToken)}${nextPath ? `&next=${encodeURIComponent(nextPath)}` : ""}`
+            : nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""
+        }`,
         extraParams: {
           prompt: "select_account",
         },

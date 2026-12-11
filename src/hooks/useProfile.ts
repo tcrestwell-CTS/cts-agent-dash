@@ -122,8 +122,7 @@ export function useProfile() {
 
       const { error } = await supabase
         .from("profiles")
-        .upsert({
-          user_id: user.id,
+        .update({
           full_name: updatedProfile.full_name,
           phone: updatedProfile.phone,
           job_title: updatedProfile.job_title,
@@ -141,9 +140,10 @@ export function useProfile() {
           storefront_headline: updatedProfile.storefront_headline || null,
           storefront_logo_url: updatedProfile.storefront_logo_url || null,
           storefront_email: updatedProfile.storefront_email || null,
-        } as any, {
-          onConflict: "user_id",
-        });
+        } as any)
+        .eq("user_id", user.id)
+        .select("id")
+        .single();
 
 
       if (error) {

@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Advisor profiles are provisioned only by verified invitation acceptance or trusted service-side approval; browser settings update existing profiles and invitation redirects require successful acceptance plus a membership readback, so ordinary Auth accounts cannot self-provision.
 - Extend only `src/lib/analytics.ts` for CTS GA4: confirmed registration IDs and succeeded live PaymentIntent IDs deduplicate success events, consent gates every call, and authenticated CRM/nonproduction traffic is suppressed so analytics never changes booking or payment outcomes.
 - Analytics consent uses the shared `src/lib/consent.ts` module and first-head Consent Mode defaults; the single global consent control owns choices and withdrawal so there is no parallel consent store.
 - Preserve the first stored acquisition campaign on repeat funnel submissions through the shared marketing-attribution helper; later submissions may update contact workflow details but not replace campaign history.

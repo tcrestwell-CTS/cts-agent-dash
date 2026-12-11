@@ -190,6 +190,13 @@
       "when": 1796962011149,
       "tag": "0026_selected_payment_portal_and_upload_bindings",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796962968342,
+      "tag": "0027_restrict_advisor_profile_provisioning",
+      "breakpoints": true
     }
   ]
 }
