@@ -1,3 +1,4 @@
+import HarborSso from "@/pages/HarborSso";
 import { lazy, Suspense } from "react";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { ThemeProvider } from "next-themes";
@@ -211,6 +212,7 @@ const App = () => (
               <Routes>
                 {/* Agent Dashboard Routes */}
                 <Route path="/auth" element={<Auth />} />
+                <Route path="/harbor-sso" element={<HarborSso />} />
                 <Route path="/harbor-sso" element={<HarborSso />} />
                 <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
                 <Route
