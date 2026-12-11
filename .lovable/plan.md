@@ -42,7 +42,7 @@ These changes affect advisor admission and trusted financial automation, so they
 - Verify the listing sequence in a signed-in browser and public-to-CRM consent navigation on desktop and phone-sized screens.
 - Deploy only the changed functions; verify the applied access restrictions and affected reads. Check current build/runtime signals.
 - Resolve each claimed Project monitoring finding only after verifying its correction. Update the investigation report with what was corrected, evidence limits, and any remaining blockers.
-- Review the already-running deep security scan when results are available. Do not silently expand this repair into unrelated scan findings or dependency upgrades.
+- The deep scan returned 138 findings (86 errors, 52 warnings) with incomplete coverage. Review and verify the additional payment, flight, invitation, and data-access findings separately; do not silently expand this repair into unrelated findings or dependency upgrades.
 
 ## Technical safeguards
 - Use additive database migrations with explicit grants and scoped policies. Preserve the existing role table and role helpers; never trust client storage or editable account metadata for authorization.
@@ -51,4 +51,4 @@ These changes affect advisor admission and trusted financial automation, so they
 - Record the resulting admission and authorization rules in the project's architecture guidance and commit the implementation after validation.
 
 ## Not yet completed
-No application behavior or database permissions have changed in preparing this plan. The deeper security scan is still running. Frontend publication remains a separate step after the repairs are validated.
+No application behavior or database permissions have changed in preparing this plan. The deeper security scan ended with incomplete coverage, not a clean result. Frontend publication remains a separate step after the repairs are validated.
