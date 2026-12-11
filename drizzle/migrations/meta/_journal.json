@@ -204,6 +204,13 @@
       "when": 1797015743096,
       "tag": "0028_pending_signup_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797016332663,
+      "tag": "0029_migration",
+      "breakpoints": true
     }
   ]
 }
