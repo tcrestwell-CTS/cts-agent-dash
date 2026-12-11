@@ -49,3 +49,5 @@
 
 ## Claire cabin prices
 - [x] Update three total-cabin fares and Essential Fare label; six pricing tests passed, preview table and signup labels verified, functions deployed. Publication of frontend labels remains user-controlled.
+- [x] Pending-approval: auto profile on signup (no role), backfill, admin approve/remove, role-less write lockdown
+- [ ] Cloudflare connection: cancelled, awaiting user

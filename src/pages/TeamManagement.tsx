@@ -23,6 +23,7 @@ import { useInvitations } from "@/hooks/useInvitations";
 import { useCanViewTeam } from "@/hooks/useAdmin";
 import { InviteAgentDialog } from "@/components/admin/InviteAgentDialog";
 import { TeamProfiles } from "@/components/admin/TeamProfiles";
+import { PendingApprovals } from "@/components/admin/PendingApprovals";
 import { Navigate } from "react-router-dom";
 import { getTierConfig } from "@/lib/commissionTiers";
 import { supabase } from "@/integrations/supabase/client";
@@ -182,6 +183,7 @@ const TeamManagement = () => {
         )}
 
         <TabsContent value="profiles">
+          {canManage && <PendingApprovals />}
           <div className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden">
             <div className="p-4 border-b border-border">
               <h2 className="font-medium text-card-foreground">Agent Profiles</h2>

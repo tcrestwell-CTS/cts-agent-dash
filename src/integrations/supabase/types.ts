@@ -12934,6 +12934,13 @@ export type Database = {
         Args: { accepting_user_id: string; invitation_token: string }
         Returns: boolean
       }
+      approve_pending_user: {
+        Args: {
+          p_role: Database["public"]["Enums"]["app_role"]
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       approve_proposal: {
         Args: { p_option: string; p_token: string }
         Returns: string
@@ -13047,6 +13054,17 @@ export type Database = {
         Returns: boolean
       }
       is_recon_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_team_member: { Args: { _user_id: string }; Returns: boolean }
+      list_pending_users: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          full_name: string
+          sign_in_method: string
+          signed_up_at: string
+          user_id: string
+        }[]
+      }
       mark_proposal_viewed: { Args: { p_token: string }; Returns: undefined }
       ratehawk_increment_search_usage: {
         Args: { _cap: number }
@@ -13068,6 +13086,7 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: undefined
       }
+      remove_pending_user: { Args: { p_user_id: string }; Returns: undefined }
       reorder_itinerary_items: { Args: { p_updates: Json }; Returns: number }
       repair_account_integrity: {
         Args: Record<PropertyKey, never>
