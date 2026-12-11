@@ -54,7 +54,15 @@ export function useTeamProfiles() {
             commission_tier: p.commission_tier,
           })),
       ];
-      return (merged as TeamProfile[]).filter((p) => !isHiddenAgent(p.user_id));
+      // Every login gets a profile, so keep only approved agents (users with a role).
+      const visible = (merged as TeamProfile[]).filter((p) => !isHiddenAgent(p.user_id));
+      const checks = await Promise.all(
+        visible.map(async (p) => {
+          const { data: ok } = await (supabase.rpc as any)("is_team_member", { _user_id: p.user_id });
+          return ok === true;
+        })
+      );
+      return visible.filter((_, i) => checks[i]);
 
     },
     enabled: !!user,
