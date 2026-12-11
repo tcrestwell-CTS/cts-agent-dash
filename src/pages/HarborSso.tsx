@@ -1,44 +1,75 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
-import { buildHarborRedirect, validateHarborReturnTo } from "@/lib/harborSso";
+import { useAuth } from "@/contexts/AuthContext";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { clearPending, savePending, validateReturnTo, validateState } from "@/lib/harborSso";
 
 export default function HarborSso() {
-  const [error, setError] = useState<string | null>(null);
-  const started = useRef(false);
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { user, loading } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const returnTo = validateReturnTo(params.get("return_to"));
+  const state = validateState(params.get("state"));
+  const valid = !!returnTo && !!state;
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    const params = new URLSearchParams(window.location.search);
-    const rawReturn = params.get("return_to");
-    const state = params.get("state");
-    const origin = validateHarborReturnTo(rawReturn);
-    if (!origin || !state) {
-      setError("This sign-in link is not valid.");
-      return;
+    if (!valid || loading) return;
+    if (!user) {
+      savePending({ return_to: returnTo!, state: state! });
+      navigate("/auth", { replace: true });
+    } else {
+      clearPending();
     }
-    (async () => {
-      const { data } = await supabase.auth.getSession();
-      const session = data.session;
-      if (session) {
-        window.location.replace(buildHarborRedirect(origin, session, state));
-        return;
+  }, [valid, loading, user, returnTo, state, navigate]);
+
+  const handleContinue = async () => {
+    setBusy(true);
+    try {
+      let { data: { session } } = await supabase.auth.getSession();
+      if (session && (session.expires_at ?? 0) * 1000 - Date.now() < 60_000) {
+        const { data } = await supabase.auth.refreshSession();
+        session = data.session;
       }
-      const back = `${window.location.origin}/harbor-sso?return_to=${encodeURIComponent(rawReturn!)}&state=${encodeURIComponent(state)}`;
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: back,
-        extraParams: { prompt: "select_account" },
-      });
-      if (result.error) setError(result.error.message || "Google sign-in failed.");
-    })();
-  }, []);
+      if (!session) throw new Error("no session");
+      const enc = encodeURIComponent;
+      window.location.replace(
+        `${returnTo}/auth/sso#access_token=${enc(session.access_token)}&refresh_token=${enc(
+          session.refresh_token,
+        )}&expires_at=${session.expires_at ?? 0}&state=${enc(state!)}`,
+      );
+    } catch {
+      setFailed(true);
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6 text-center">
-      <p className={error ? "text-destructive" : "text-muted-foreground"}>
-        {error ?? "Signing you in to Harbor…"}
-      </p>
+    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
+      <Card className="w-full max-w-sm">
+        {!valid ? (
+          <CardHeader><CardTitle className="text-lg">This sign-in link isn't valid</CardTitle></CardHeader>
+        ) : loading || !user ? (
+          <CardContent className="p-6 text-sm text-muted-foreground">Loading…</CardContent>
+        ) : (
+          <>
+            <CardHeader>
+              <CardTitle className="text-lg break-words">Continue to Harbor as {user.email}?</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {failed && <p className="text-sm text-destructive">Couldn't continue. Please sign in again.</p>}
+              <div className="flex gap-2">
+                <Button onClick={handleContinue} disabled={busy}>Continue</Button>
+                <Button variant="outline" onClick={() => navigate("/", { replace: true })} disabled={busy}>Cancel</Button>
+              </div>
+            </CardContent>
+          </>
+        )}
+      </Card>
     </div>
   );
 }
