@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Trace uninvited Lucy accounts and document the likely public-signup/self-profile admission path, invitation/financial authorization gaps, fresh quick/database/dependency scans and historical-log limits in docs/lucy-account-security-review.md; no application/security-policy changes made during the audit.
+- [x] Block the two additional Lucy accounts approved by Tim; all three accounts verified banned with zero sessions, active refresh tokens or roles; no records deleted and temporary revocation functions removed.
+- [ ] Review the deeper security scan started December 11 and report its results; blocked by the scan still running.
 - [x] Audit GA4 and correct CRM registration/payment success events, duplicate/internal guards and funnel campaign overwrites; 73 regression tests passed, controlled browser checks passed, two functions deployed; report in docs/ga4-implementation-validation-report.md. No real conversion, charge or email submitted.
 - [x] Add requested regional analytics cookie choice, GPC/withdrawal controls and privacy disclosure using the existing Google tag; desktop/390px browser checks passed.
 - [ ] Publish CRM analytics/consent browser changes and verify a real registration/payment in GA4; blocked by pending publication, authorized real conversion test and unavailable GA4 reporting connection.
