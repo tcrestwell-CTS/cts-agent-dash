@@ -80,6 +80,26 @@ serve(async (req: Request): Promise<Response> => {
     // Create admin client with service role for deletion
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
 
+    // Refuse BEFORE deleting anything if the user owns trips with payments or
+    // card authorizations — otherwise a partial delete strips their role/profile.
+    const { data: ownedTrips } = await adminClient.from("trips").select("id").eq("user_id", userId);
+    const tripIds = (ownedTrips ?? []).map((t: { id: string }) => t.id);
+    if (tripIds.length > 0) {
+      const [tp, cp, cc] = await Promise.all([
+        adminClient.from("trip_payments").select("id", { count: "exact", head: true }).in("trip_id", tripIds),
+        adminClient.from("checkout_payments").select("id", { count: "exact", head: true }).in("trip_id", tripIds),
+        adminClient.from("cc_authorizations").select("id", { count: "exact", head: true }).in("trip_id", tripIds),
+      ]);
+      if ((tp.count ?? 0) + (cp.count ?? 0) + (cc.count ?? 0) > 0) {
+        return new Response(
+          JSON.stringify({
+            error: "This member has trips with payments or card authorizations, so they can't be deleted. Reassign those trips first.",
+          }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
     // Delete user's data in order (respecting foreign keys)
     // 1. Delete commissions
     await adminClient.from("commissions").delete().eq("user_id", userId);
