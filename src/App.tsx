@@ -15,6 +15,7 @@ import { AdminRoute } from "@/components/AdminRoute";
 import { BackOfficeRoute } from "@/components/BackOfficeRoute";
 import { PortalProtectedRoute } from "@/components/client/PortalProtectedRoute";
 import { PortalLayout } from "@/components/client/PortalLayout";
+import HarborSso from "./pages/HarborSso";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { AgentChatWidget } from "@/components/chat/AgentChatWidget";
 import { AnalyticsConsent, AnalyticsPrivacy } from "@/components/AnalyticsConsent";
@@ -210,6 +211,7 @@ const App = () => (
               <Routes>
                 {/* Agent Dashboard Routes */}
                 <Route path="/auth" element={<Auth />} />
+                <Route path="/harbor-sso" element={<HarborSso />} />
                 <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
                 <Route
                   path="/"

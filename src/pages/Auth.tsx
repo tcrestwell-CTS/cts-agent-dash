@@ -1,3 +1,4 @@
+import { pendingHandoffPath } from "@/lib/harborSso";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,11 @@ const Auth = () => {
         if (profileError) throw profileError;
 
         if (existingProfile) {
+          const harborPath = pendingHandoffPath();
+          if (harborPath) {
+            window.location.href = window.location.origin + harborPath;
+            return;
+          }
           if (nextPath) {
             window.location.href = window.location.origin + nextPath;
             return;
