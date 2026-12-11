@@ -367,7 +367,9 @@ serve(async (req) => {
 
   // Mode 1: Schedule nurture for a specific trip
   if (body.trip_id) {
-    const { data: trip } = await db.from('trips').select('*').eq('id', body.trip_id).single();
+    let tripQuery = db.from('trips').select('*').eq('id', body.trip_id);
+    if (auth.user) tripQuery = tripQuery.eq('user_id', auth.user.id);
+    const { data: trip } = await tripQuery.single();
     if (!trip) {
       return new Response(JSON.stringify({ error: 'Trip not found' }), { status: 404, headers: CORS });
     }
@@ -377,6 +379,9 @@ serve(async (req) => {
 
   // Mode 2: Process all due nurture steps (cron)
   if (body.run_due) {
+    if (auth.user) {
+      return new Response(JSON.stringify({ error: 'Internal scheduler access required' }), { status: 403, headers: CORS });
+    }
     const result = await processDue(db);
     return new Response(JSON.stringify(result), { headers: CORS });
   }

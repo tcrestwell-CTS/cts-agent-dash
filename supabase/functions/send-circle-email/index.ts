@@ -1,5 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { requireInternalOrAdmin } from "../_shared/internal-auth.ts";
+import { safeHttpsUrl, sanitizeEmailHtml } from "../_shared/email-content.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -103,6 +105,8 @@ function json(body: unknown, status = 200) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
+    const authorized = await requireInternalOrAdmin(req, cors);
+    if (authorized instanceof Response) return authorized;
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
@@ -168,7 +172,7 @@ Deno.serve(async (req) => {
         const r = await sendResend({
           to: email,
           subject,
-          html: shell(html, subject),
+          html: shell(sanitizeEmailHtml(html), subject),
         });
         if (r.ok) sent++;
       }
@@ -189,8 +193,9 @@ Deno.serve(async (req) => {
         landing_url: string;
         recipients: Array<{ id?: string; email: string; name?: string }>;
       };
-      if (!subject || !landing_url || !Array.isArray(recipients)) {
-        return json({ error: "subject, landing_url, recipients required" }, 400);
+      const safeLandingUrl = safeHttpsUrl(landing_url);
+      if (!subject || !safeLandingUrl || !Array.isArray(recipients) || recipients.length > 500) {
+        return json({ error: "subject, an https landing_url, and at most 500 recipients required" }, 400);
       }
 
       let sent = 0;
@@ -209,7 +214,7 @@ Deno.serve(async (req) => {
             yours for life at the founder rate, on the house for the first year.
           </p>
           <p style="text-align:center;margin:28px 0">
-            <a href="${escapeHtml(landing_url)}"
+            <a href="${escapeHtml(safeLandingUrl)}"
                style="display:inline-block;background:${BRAND_GOLD};color:${BRAND_NAVY};
                       padding:14px 28px;border-radius:4px;text-decoration:none;
                       font-weight:600;letter-spacing:1px;text-transform:uppercase;

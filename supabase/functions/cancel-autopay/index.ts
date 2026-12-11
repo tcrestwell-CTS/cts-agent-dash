@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { requireInternalOrAdmin } from '../_shared/internal-auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -12,6 +13,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
+    const access = await requireInternalOrAdmin(req, corsHeaders);
+    if (access instanceof Response) return access;
     const { subscription_id, application_id } = await req.json();
 
     if (!subscription_id || !application_id) {
@@ -20,10 +23,30 @@ Deno.serve(async (req) => {
       });
     }
 
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    );
+    const { data: loan, error: loanError } = await supabase
+      .from('loan_applications')
+      .select('id, stripe_subscription_id')
+      .eq('id', application_id)
+      .maybeSingle();
+    if (loanError || !loan?.stripe_subscription_id) {
+      return new Response(JSON.stringify({ error: 'Autopay subscription not found' }), {
+        status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    if (loan.stripe_subscription_id !== subscription_id) {
+      return new Response(JSON.stringify({ error: 'Subscription does not belong to this application' }), {
+        status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const STRIPE_SECRET_KEY = Deno.env.get('STRIPE_SECRET_KEY');
     if (!STRIPE_SECRET_KEY) throw new Error('Stripe secret key not configured');
 
-    const res = await fetch(`${STRIPE_BASE}/subscriptions/${subscription_id}`, {
+    const res = await fetch(`${STRIPE_BASE}/subscriptions/${encodeURIComponent(loan.stripe_subscription_id)}`, {
       method: 'DELETE',
       headers: {
         'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
@@ -34,15 +57,11 @@ Deno.serve(async (req) => {
     const json = await res.json();
     if (!res.ok) throw new Error(`Stripe: ${json.error?.message || JSON.stringify(json)}`);
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    );
-
-    await supabase.from('loan_applications').update({
+    const { error: updateError } = await supabase.from('loan_applications').update({
       autopay_active: false,
       stripe_subscription_id: null,
-    }).eq('id', application_id);
+    }).eq('id', loan.id).eq('stripe_subscription_id', subscription_id);
+    if (updateError) throw new Error('Failed to update the loan after cancellation');
 
     await supabase.from('checkout_payments').update({
       status: 'cancelled',

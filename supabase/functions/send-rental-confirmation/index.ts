@@ -6,6 +6,7 @@ import {
   rentalSummaryHtml,
   sendResendEmail,
 } from "../_shared/rentalEmail.ts";
+import { loadAuthorizedRental } from "../_shared/rental-auth.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -20,16 +21,9 @@ Deno.serve(async (req) => {
     const { rentalId } = await req.json();
     if (!rentalId) return json({ error: "rentalId required" }, 400);
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
-    const { data: rental, error } = await supabase
-      .from("car_rental_requests")
-      .select("*")
-      .eq("id", rentalId)
-      .single();
-    if (error || !rental) return json({ error: "Rental not found" }, 404);
+    const authorized = await loadAuthorizedRental(req, cors, rentalId);
+    if (authorized instanceof Response) return authorized;
+    const { rental } = authorized;
     if (!rental.driver_email) return json({ error: "No driver email" }, 400);
 
     const total =

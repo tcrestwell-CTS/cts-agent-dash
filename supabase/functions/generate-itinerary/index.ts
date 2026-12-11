@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { requireInternalOrUser } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -54,7 +55,14 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
+    const access = await requireInternalOrUser(req, corsHeaders);
+    if (access instanceof Response) return access;
     const { destination, departDate, returnDate, tripName, existingBookings, preferences } = await req.json();
+    if (JSON.stringify({ destination, departDate, returnDate, tripName, existingBookings, preferences }).length > 20000) {
+      return new Response(JSON.stringify({ error: "Itinerary input is too large" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireInternalOrAdmin } from "../_shared/internal-auth.ts";
 
 /**
  * One-shot: void a single duplicate QBO Payment and upsert the surviving
@@ -56,9 +57,13 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
+    const access = await requireInternalOrAdmin(req, corsHeaders);
+    if (access instanceof Response) return access;
     const body = await req.json();
-    const { crm_payment_id, keep_qbo_id, void_qbo_ids, dry_run } = body || {};
-    if (!crm_payment_id || !keep_qbo_id || !Array.isArray(void_qbo_ids)) {
+    const { crm_payment_id, keep_qbo_id, void_qbo_ids } = body || {};
+    const dry_run = body?.dry_run !== false;
+    if (!crm_payment_id || !keep_qbo_id || !Array.isArray(void_qbo_ids) || void_qbo_ids.length > 20 ||
+        void_qbo_ids.some((id: unknown) => typeof id !== "string" || !/^\d+$/.test(id) || id === keep_qbo_id)) {
       return new Response(JSON.stringify({ error: "missing fields" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { resolveBrandRow } from "../_shared/agent-branding.ts";
+import { escapeHtml, plainTextToHtml, safeHttpsUrl } from "../_shared/email-content.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -62,20 +63,23 @@ function buildHtml(opts: {
   const logo = b.logo_url || "";
 
   const intro = opts.customMessage && opts.customMessage.trim().length > 0
-    ? opts.customMessage.trim().replace(/\n/g, "<br/>")
-    : `This is a friendly reminder that your <strong>${opts.reminderType}</strong> of <strong>${fmt(opts.amountDue)}</strong> for <strong>${opts.tripName}</strong> is due on <strong>${fmtDate(opts.dueDate)}</strong>.`;
+    ? plainTextToHtml(opts.customMessage.trim())
+    : `This is a friendly reminder that your <strong>${escapeHtml(opts.reminderType)}</strong> of <strong>${fmt(opts.amountDue)}</strong> for <strong>${escapeHtml(opts.tripName)}</strong> is due on <strong>${fmtDate(opts.dueDate)}</strong>.`;
+  const safePayUrl = escapeHtml(safeHttpsUrl(opts.payUrl, SITE_URL + PAY_PATH));
+  const safeWebsite = escapeHtml(safeHttpsUrl(website, SITE_URL));
+  const safeLogo = escapeHtml(safeHttpsUrl(logo));
 
   return `
   <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:640px;margin:0 auto;background:#ffffff;">
     <div style="background:${navy};padding:28px 24px;text-align:center;border-radius:8px 8px 0 0;">
-      ${logo ? `<img src="${logo}" alt="${agencyName}" style="max-height:54px;margin-bottom:10px;"/>` : ""}
+      ${safeLogo ? `<img src="${safeLogo}" alt="${escapeHtml(agencyName)}" style="max-height:54px;margin-bottom:10px;"/>` : ""}
       <div style="color:${gold};font-family:Georgia,serif;font-size:22px;font-weight:600;letter-spacing:0.5px;">${agencyName}</div>
       <div style="color:#ffffff;opacity:0.75;font-size:12px;margin-top:4px;font-style:italic;">${tagline}</div>
     </div>
     <div style="padding:28px 28px 8px;">
       <div style="display:inline-block;background:${gold};color:${navy};padding:6px 14px;border-radius:4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Payment Reminder</div>
       <h2 style="color:${navy};margin:18px 0 6px;font-family:Georgia,serif;">${opts.reminderType} Due ${fmtDate(opts.dueDate)}</h2>
-      <p style="color:#4b5563;margin:0 0 4px;">Hi ${opts.clientName},</p>
+      <p style="color:#4b5563;margin:0 0 4px;">Hi ${escapeHtml(opts.clientName)},</p>
       <p style="color:#4b5563;line-height:1.6;margin:8px 0 18px;">${intro}</p>
 
       <div style="background:${navy};color:#ffffff;border-radius:8px;padding:20px;margin:18px 0;">
@@ -85,13 +89,13 @@ function buildHtml(opts: {
       </div>
 
       <table style="width:100%;border-collapse:collapse;margin:8px 0 20px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-        <tr style="background:#f9fafb;"><td style="padding:12px 16px;color:#6b7280;font-size:13px;">Trip</td><td style="padding:12px 16px;color:${navy};font-weight:600;text-align:right;">${opts.tripName}</td></tr>
-        ${opts.destination ? `<tr><td style="padding:12px 16px;color:#6b7280;font-size:13px;border-top:1px solid #e5e7eb;">Destination</td><td style="padding:12px 16px;color:#111827;text-align:right;border-top:1px solid #e5e7eb;">${opts.destination}</td></tr>` : ""}
+        <tr style="background:#f9fafb;"><td style="padding:12px 16px;color:#6b7280;font-size:13px;">Trip</td><td style="padding:12px 16px;color:${navy};font-weight:600;text-align:right;">${escapeHtml(opts.tripName)}</td></tr>
+        ${opts.destination ? `<tr><td style="padding:12px 16px;color:#6b7280;font-size:13px;border-top:1px solid #e5e7eb;">Destination</td><td style="padding:12px 16px;color:#111827;text-align:right;border-top:1px solid #e5e7eb;">${escapeHtml(opts.destination)}</td></tr>` : ""}
         <tr style="background:#f9fafb;"><td style="padding:12px 16px;color:#6b7280;font-size:13px;border-top:1px solid #e5e7eb;">Reminder Type</td><td style="padding:12px 16px;color:#111827;text-align:right;border-top:1px solid #e5e7eb;">${opts.reminderType}</td></tr>
       </table>
 
       <div style="text-align:center;margin:28px 0;">
-        <a href="${opts.payUrl}" style="background:${gold};color:${navy};padding:14px 36px;text-decoration:none;border-radius:6px;font-weight:700;display:inline-block;letter-spacing:0.5px;">Pay Online</a>
+        <a href="${safePayUrl}" style="background:${gold};color:${navy};padding:14px 36px;text-decoration:none;border-radius:6px;font-weight:700;display:inline-block;letter-spacing:0.5px;">Pay Online</a>
         <div style="color:#6b7280;font-size:12px;margin-top:10px;">Secure payment link</div>
         <div style="color:#9ca3af;font-size:11px;line-height:1.5;margin-top:8px;max-width:440px;margin-left:auto;margin-right:auto;">
           Payments are securely processed through Crestwell Travel Network, ${agencyName}'s host agency, so that name may appear on the checkout page and your statement.
@@ -105,7 +109,7 @@ function buildHtml(opts: {
     <div style="background:#f9fafb;padding:18px 24px;text-align:center;color:#6b7280;font-size:12px;border-top:3px solid ${gold};border-radius:0 0 8px 8px;">
       <div style="color:${navy};font-weight:600;margin-bottom:4px;">${agencyName}</div>
       <div>${emailAddr} • ${phone}</div>
-      <div style="margin-top:4px;"><a href="${website}" style="color:${navy};text-decoration:none;">${website}</a></div>
+      <div style="margin-top:4px;"><a href="${safeWebsite}" style="color:${navy};text-decoration:none;">${safeWebsite}</a></div>
     </div>
   </div>`;
 }

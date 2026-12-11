@@ -21,6 +21,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Send, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 
 interface SendInviteLinkDialogProps {
   defaultClientName?: string;
@@ -106,33 +107,23 @@ export function SendInviteLinkDialog({
 
     setSending(true);
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-invite-link`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          },
-          body: JSON.stringify({
-            link_type: linkType,
-            client_name: clientName.trim(),
-            client_email: clientEmail.trim(),
-            booking_ref: bookingRef.trim() || undefined,
-            trip_name: tripName.trim() || undefined,
-            amount: amount ? parseFloat(amount) : undefined,
-            notes: notes.trim() || undefined,
-            expires_hours: parseInt(expiresHours) || 72,
-            invoice_number: invoiceNumber || undefined,
-            client_address: clientAddress || undefined,
-          }),
-        }
-      );
+      const { data, error } = await supabase.functions.invoke("send-invite-link", {
+        body: {
+          link_type: linkType,
+          client_name: clientName.trim(),
+          client_email: clientEmail.trim(),
+          booking_ref: bookingRef.trim() || undefined,
+          trip_name: tripName.trim() || undefined,
+          amount: amount ? parseFloat(amount) : undefined,
+          notes: notes.trim() || undefined,
+          expires_hours: parseInt(expiresHours) || 72,
+          invoice_number: invoiceNumber || undefined,
+          client_address: clientAddress || undefined,
+        },
+      });
 
-      const data = await res.json();
-
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Failed to send invite link");
+      if (error || data?.error) {
+        throw new Error(data?.error || error?.message || "Failed to send invite link");
       }
 
       const typeLabel = linkType === "financing" ? "Financing" : linkType === "deposit" ? "Deposit" : "Payment";

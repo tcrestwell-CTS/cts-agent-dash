@@ -345,11 +345,8 @@ const Auth = () => {
         return;
       }
 
-      // Store the invitation token returned by the edge function
-      if (data?.invitation_token) {
-        setStoredInvitationToken(data.invitation_token);
-      }
-
+      // The invitation capability is released only after email-code verification.
+      setStoredInvitationToken(null);
       toast.success("Verification code sent to your email!");
       setSignupStep("otp");
     } catch (error) {
@@ -393,9 +390,12 @@ const Auth = () => {
         return;
       }
 
-      if (data?.verified) {
+      if (data?.verified && data?.invitation_token) {
+        setStoredInvitationToken(data.invitation_token);
         toast.success("Email verified! Now set your password.");
         setSignupStep("password");
+      } else {
+        toast.error("Verification did not return a valid invitation. Please request a new code.");
       }
     } catch (error) {
       toast.error("An unexpected error occurred");

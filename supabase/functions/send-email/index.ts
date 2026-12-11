@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { escapeHtml, safeHttpsUrl, sanitizeEmailHtml } from "../_shared/email-content.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,15 +77,17 @@ const handler = async (req: Request): Promise<Response> => {
     const isSystemCaller = token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
     let userId: string | null = null;
+    let userEmail: string | null = null;
     if (!isSystemCaller) {
-      const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(token);
-      if (claimsError || !claimsData?.claims) {
+      const { data: userData, error: userError } = await supabase.auth.getUser(token);
+      if (userError || !userData.user) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      userId = claimsData.claims.sub as string;
+      userId = userData.user.id;
+      userEmail = userData.user.email?.toLowerCase() ?? null;
     }
 
     // Get branding settings
@@ -116,6 +119,70 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const { to, subject, template, data: templateData, customHtml, clientId, attachments, metadata, idempotencyKey, brandingUserId, replyTo }: EmailRequest = await req.json();
+    const normalizedRecipient = String(to || "").trim().toLowerCase();
+    let isStaff = false;
+    if (!isSystemCaller && userId) {
+      const { data: roleRows, error: roleError } = await supabaseAdmin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId);
+      const roles = (roleRows || []).map((row: { role: string }) => row.role);
+      isStaff = !roleError && roles.some((role: string) => role === "admin" || role === "office_admin");
+      if (!roles.includes("user") && !isStaff) {
+        return new Response(JSON.stringify({ error: "Advisor access required" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (["agent_invitation", "lead_assigned", "loan_approval"].includes(template) && !isStaff) {
+        return new Response(JSON.stringify({ error: "Staff access required for this template" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (!isStaff && normalizedRecipient !== userEmail) {
+        const [{ data: ownedClients }, { data: assignedLeads }, { data: travelerRows }] = await Promise.all([
+          supabaseAdmin.from("clients").select("email").eq("user_id", userId),
+          supabaseAdmin.from("quote_requests").select("email").eq("assigned_agent_id", userId),
+          supabaseAdmin.from("trip_travelers").select("email, trips!inner(user_id)").eq("trips.user_id", userId),
+        ]);
+        const permittedEmails = new Set(
+          [...(ownedClients || []), ...(assignedLeads || []), ...(travelerRows || [])]
+            .map((row: { email?: string | null }) => row.email?.toLowerCase())
+            .filter(Boolean),
+        );
+        if (clientId) {
+          const { data: ownedClient } = await supabaseAdmin
+            .from("clients").select("id, email").eq("id", clientId).eq("user_id", userId).maybeSingle();
+          if (!ownedClient || ownedClient.email?.toLowerCase() !== normalizedRecipient) {
+            return new Response(JSON.stringify({ error: "Client and recipient do not belong to this advisor" }), {
+              status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+        }
+        let administrativeCopy = false;
+        if (template === "commission_override_approval") {
+          const { data: agencyRows } = await supabaseAdmin.from("branding_settings").select("email_address").not("email_address", "is", null);
+          administrativeCopy = (agencyRows || []).some((row: { email_address?: string }) => row.email_address?.toLowerCase() === normalizedRecipient);
+        }
+        if (!permittedEmails.has(normalizedRecipient) && !administrativeCopy) {
+          return new Response(JSON.stringify({ error: "Recipient is not associated with this advisor" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+      if (brandingUserId && brandingUserId !== userId && !isStaff) {
+        return new Response(JSON.stringify({ error: "Branding override requires staff access" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (replyTo && !isStaff) {
+        const allowedReply = branding?.email_address || userEmail;
+        if (!allowedReply || replyTo.toLowerCase() !== allowedReply.toLowerCase()) {
+          return new Response(JSON.stringify({ error: "Reply-To must use the advisor's configured address" }), {
+            status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
 
     // When a lead/trip is owned by another advisor, send with THEIR branding.
     if (brandingUserId && brandingUserId !== userId) {
@@ -174,14 +241,15 @@ const handler = async (req: Request): Promise<Response> => {
     const hasClientPath = new URL(portalUrlBase).pathname.includes("/client");
     const clientPortalUrl = hasClientPath ? portalUrlBase : `${portalUrlBase}/client`;
 
-    const bannerLogoHtml = logoUrl 
-      ? `<img src="${logoUrl}" alt="${agencyName}" style="max-height: 50px; margin-bottom: 8px;" />`
+    const safeLogoUrl = safeHttpsUrl(logoUrl);
+    const bannerLogoHtml = safeLogoUrl
+      ? `<img src="${escapeHtml(safeLogoUrl)}" alt="${escapeHtml(agencyName)}" style="max-height: 50px; margin-bottom: 8px;" />`
       : "";
 
     const buildBannerHtml = (purposeTitle: string) => `
       <div style="background-color: #0D1B2A; padding: 24px 24px 20px; text-align: center; border-radius: 8px 8px 0 0;">
         ${bannerLogoHtml}
-        <h1 style="color: #C9A84C; margin: ${logoUrl ? '8px' : '0px'} 0 0; font-size: 20px; font-weight: 600; letter-spacing: 0.5px;">${purposeTitle}</h1>
+        <h1 style="color: #C9A84C; margin: ${logoUrl ? '8px' : '0px'} 0 0; font-size: 20px; font-weight: 600; letter-spacing: 0.5px;">${escapeHtml(purposeTitle)}</h1>
       </div>
     `;
 
@@ -668,8 +736,8 @@ const handler = async (req: Request): Promise<Response> => {
       case "custom":
         // Custom freeform email with user-provided content
         const messageContent = customHtml || "";
-        // Convert newlines to <br> tags for proper rendering
-        const formattedMessage = messageContent.replace(/\n/g, "<br>");
+        // Preserve basic formatting while removing active or deceptive markup.
+        const formattedMessage = sanitizeEmailHtml(messageContent.replace(/\n/g, "<br>"));
         emailHtml = `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
             ${buildBannerHtml(subject)}

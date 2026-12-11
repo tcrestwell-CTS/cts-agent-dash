@@ -42,7 +42,7 @@ serve(async (req: Request) => {
     const emailLower = email.toLowerCase().trim();
 
     if (action === "verify") {
-      if (!inputCode || inputCode.length !== 6) {
+      if (typeof inputCode !== "string" || !/^\d{6}$/.test(inputCode)) {
         return new Response(JSON.stringify({ error: "Valid 6-digit code is required" }), {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -63,20 +63,41 @@ serve(async (req: Request) => {
         });
       }
 
-      if (new Date(codeRecord.expires_at) <= new Date()) {
+      if (codeRecord.verified || new Date(codeRecord.expires_at) <= new Date()) {
         return new Response(JSON.stringify({ error: "Verification code has expired" }), {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
-      // Mark as verified
-      await supabase
+      const { data: invitation } = await supabase
+        .from("invitations")
+        .select("id, token, expires_at")
+        .eq("email", emailLower)
+        .eq("status", "pending")
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle();
+      if (!invitation) {
+        return new Response(JSON.stringify({ error: "No valid invitation found for this email" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Only the request that atomically consumes the code receives the role-bearing token.
+      const { data: consumed } = await supabase
         .from("signup_verification_codes")
         .update({ verified: true })
-        .eq("id", codeRecord.id);
+        .eq("id", codeRecord.id)
+        .eq("verified", false)
+        .select("id")
+        .maybeSingle();
+      if (!consumed) {
+        return new Response(JSON.stringify({ error: "Verification code has already been used" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
 
-      return new Response(JSON.stringify({ success: true, verified: true }), {
+      return new Response(JSON.stringify({ success: true, verified: true, invitation_token: invitation.token }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -106,8 +127,10 @@ serve(async (req: Request) => {
       .delete()
       .eq("email", emailLower);
 
-    // Generate 6-digit code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate a cryptographically random 6-digit code.
+    const random = new Uint32Array(1);
+    crypto.getRandomValues(random);
+    const code = (100000 + (random[0] % 900000)).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 minutes
 
     // Store the code
@@ -156,7 +179,7 @@ serve(async (req: Request) => {
     }
 
     return new Response(
-      JSON.stringify({ success: true, message: "Verification code sent", invitation_token: invitation.token }),
+      JSON.stringify({ success: true, message: "Verification code sent" }),
       {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

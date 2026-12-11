@@ -50,7 +50,7 @@ serve(async (req) => {
     const agentId = userData.user.id;
 
     const { conversationId, text } = await req.json();
-    if (!conversationId || !text) {
+    if (!conversationId || typeof text !== "string" || !text.trim() || text.length > 5000) {
       return new Response(JSON.stringify({ error: "conversationId and text required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -58,13 +58,42 @@ serve(async (req) => {
 
     const { data: convo, error: convoError } = await supabase
       .from("line_conversations")
-      .select("id, line_user_id")
+      .select("id, line_user_id, assigned_agent_id")
       .eq("id", conversationId)
       .single();
     if (convoError || !convo) {
       return new Response(JSON.stringify({ error: "Conversation not found" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (convo.assigned_agent_id && convo.assigned_agent_id !== agentId) {
+      const { data: roles, error: roleError } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", agentId);
+      const staff = !roleError && (roles || []).some((entry: { role: string }) =>
+        entry.role === "admin" || entry.role === "office_admin"
+      );
+      if (!staff) {
+        return new Response(JSON.stringify({ error: "Conversation is assigned to another agent" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+    if (!convo.assigned_agent_id) {
+      const { data: claimed, error: claimError } = await supabase
+        .from("line_conversations")
+        .update({ assigned_agent_id: agentId })
+        .eq("id", convo.id)
+        .is("assigned_agent_id", null)
+        .select("id")
+        .maybeSingle();
+      if (claimError || !claimed) {
+        return new Response(JSON.stringify({ error: "Conversation was claimed by another agent" }), {
+          status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     const lineRes = await fetch("https://api.line.me/v2/bot/message/push", {

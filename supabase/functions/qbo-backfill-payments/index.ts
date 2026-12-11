@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireInternalOrAdmin } from "../_shared/internal-auth.ts";
 
 /**
  * Sequentially backfill QBO client payments for a set of trip_payments.
@@ -31,6 +32,8 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const access = await requireInternalOrAdmin(req, corsHeaders);
+  if (access instanceof Response) return access;
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -42,8 +45,17 @@ serve(async (req) => {
     /* empty body ok */
   }
 
-  const delayMs = Number(body.delay_ms ?? 1500);
-  const maxRetries = Number(body.max_retries ?? 5);
+  const delayMs = Math.min(10000, Math.max(0, Number(body.delay_ms ?? 1500) || 0));
+  const maxRetries = Math.min(8, Math.max(0, Number(body.max_retries ?? 5) || 0));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const selectors = [Boolean(body.parent_trip_id), Boolean(body.trip_id), Array.isArray(body.payment_ids) && body.payment_ids.length > 0].filter(Boolean).length;
+  if (selectors !== 1 || (body.parent_trip_id && !uuid.test(body.parent_trip_id)) ||
+      (body.trip_id && !uuid.test(body.trip_id)) ||
+      (Array.isArray(body.payment_ids) && (body.payment_ids.length > 100 || body.payment_ids.some((id: unknown) => typeof id !== "string" || !uuid.test(id))))) {
+    return new Response(JSON.stringify({ error: "Provide exactly one valid, bounded payment selector" }), {
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   // ── Resolve target trip_payments ──
   let payments: any[] = [];
@@ -63,11 +75,11 @@ serve(async (req) => {
   } else {
     let tripIds: string[] = [];
     if (body.parent_trip_id) {
-      const { data: subs } = await supabase
-        .from("trips")
-        .select("id")
-        .or(`id.eq.${body.parent_trip_id},parent_trip_id.eq.${body.parent_trip_id}`);
-      tripIds = (subs || []).map((t: any) => t.id);
+      const [{ data: parent }, { data: children }] = await Promise.all([
+        supabase.from("trips").select("id").eq("id", body.parent_trip_id),
+        supabase.from("trips").select("id").eq("parent_trip_id", body.parent_trip_id),
+      ]);
+      tripIds = [...(parent || []), ...(children || [])].map((t: any) => t.id);
     } else if (body.trip_id) {
       tripIds = [body.trip_id];
     } else {

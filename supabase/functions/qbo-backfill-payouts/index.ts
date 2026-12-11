@@ -19,6 +19,7 @@
 
 import Stripe from "https://esm.sh/stripe@14.21.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireInternalOrAdmin } from "../_shared/internal-auth.ts";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
   apiVersion: "2024-06-20",
@@ -45,20 +46,8 @@ const corsHeaders = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
-  // Auth: require a valid agent JWT
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const token = authHeader.replace("Bearer ", "");
-  if (!token) {
-    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: corsHeaders });
-  }
-  const anonClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
-  );
-  const { data: userRes } = await anonClient.auth.getUser(token);
-  if (!userRes.user) {
-    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: corsHeaders });
-  }
+  const access = await requireInternalOrAdmin(req, corsHeaders);
+  if (access instanceof Response) return access;
 
   let payoutIds: string[] = [];
 

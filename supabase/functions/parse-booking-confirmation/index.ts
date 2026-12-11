@@ -7,6 +7,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getRequestUser, hasAnyRole, isInternalCaller } from '../_shared/internal-auth.ts';
 
 const SUPA_URL    = Deno.env.get('SUPABASE_URL')!;
 const SUPA_SVC    = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -25,6 +26,10 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
   try {
+    const internal = isInternalCaller(req);
+    const user = internal ? null : await getRequestUser(req);
+    if (!internal && !user) return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401, headers: CORS });
+    const staff = user ? await hasAnyRole(user.id, ['admin', 'office_admin']) : false;
     const {
       booking_id,
       pdf_base64,     // base64-encoded PDF bytes
@@ -37,6 +42,14 @@ serve(async (req) => {
         { status: 400, headers: CORS }
       );
     }
+    const cleanPdf = String(pdf_base64).replace(/^data:application\/pdf;base64,/, '');
+    if (cleanPdf.length > 20_000_000 || !/^[A-Za-z0-9+/=\s]+$/.test(cleanPdf)) {
+      return new Response(JSON.stringify({ error: 'PDF must be valid base64 and at most 15 MB' }), { status: 400, headers: CORS });
+    }
+    const pdfBytes = Uint8Array.from(atob(cleanPdf), (char) => char.charCodeAt(0));
+    if (new TextDecoder().decode(pdfBytes.slice(0, 5)) !== '%PDF-') {
+      return new Response(JSON.stringify({ error: 'The uploaded file is not a PDF' }), { status: 400, headers: CORS });
+    }
 
     const sb = createClient(SUPA_URL, SUPA_SVC);
 
@@ -48,10 +61,10 @@ serve(async (req) => {
       .single();
 
     if (bookingErr || !booking) {
-      return new Response(
-        JSON.stringify({ error: 'Booking not found', detail: bookingErr?.message }),
-        { status: 404, headers: CORS }
-      );
+      return new Response(JSON.stringify({ error: 'Booking not found' }), { status: 404, headers: CORS });
+    }
+    if (user && !staff && booking.user_id !== user.id) {
+      return new Response(JSON.stringify({ error: 'Booking access denied' }), { status: 403, headers: CORS });
     }
 
     // ── 2. Call Claude to extract financials from the PDF ────────────────
@@ -98,7 +111,7 @@ If a field is not found, use null. Numbers must be numeric (no currency symbols 
                 source: {
                   type: 'base64',
                   media_type: 'application/pdf',
-                  data: pdf_base64,
+                  data: cleanPdf,
                 },
               },
               {

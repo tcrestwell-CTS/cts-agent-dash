@@ -258,6 +258,7 @@ serve(async (req: Request) => {
     }
 
     const { action, ...params } = await req.json();
+    let callerUserId: string | null = null;
 
     // Auth check (skip for operators listing which is read-only metadata)
     if (action !== "operators") {
@@ -282,6 +283,7 @@ serve(async (req: Request) => {
           headers: JSON_HEADERS,
         });
       }
+      callerUserId = user.id;
     }
 
     if (action === "search") {
@@ -665,6 +667,19 @@ serve(async (req: Request) => {
         Deno.env.get("SUPABASE_URL")!,
         Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
       );
+      const { data: staffRoles, error: staffError } = await supabaseAdmin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", callerUserId);
+      const canSync = !staffError && (staffRoles || []).some((entry: { role: string }) =>
+        entry.role === "admin" || entry.role === "office_admin"
+      );
+      if (!canSync) {
+        return new Response(JSON.stringify({ error: "Staff access required to synchronize prices" }), {
+          status: 403,
+          headers: JSON_HEADERS,
+        });
+      }
 
       const results: any[] = [];
       const BATCH = 5; // fetch 5 at a time to avoid rate limits

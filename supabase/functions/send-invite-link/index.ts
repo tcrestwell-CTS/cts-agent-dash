@@ -1,4 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getRequestUser, hasAnyRole, isInternalCaller } from '../_shared/internal-auth.ts';
+import { escapeHtml } from '../_shared/email-content.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -18,6 +20,14 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
+    const internal = isInternalCaller(req);
+    const user = internal ? null : await getRequestUser(req);
+    if (!internal && !user) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    const staff = !internal && user ? await hasAnyRole(user.id, ['admin', 'office_admin']) : false;
     const {
       link_type,
       client_name,
@@ -42,11 +52,33 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
+    const normalizedType = String(link_type).toLowerCase();
+    const numericAmount = amount === undefined || amount === null || amount === '' ? null : Number(amount);
+    const expiryHours = Number(expires_hours);
+    if (!['payment', 'deposit', 'financing'].includes(normalizedType) || !Number.isInteger(expiryHours) || expiryHours < 1 || expiryHours > 720 || (numericAmount !== null && (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 1000000))) {
+      return new Response(JSON.stringify({ error: 'Invalid link type, amount, or expiration' }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    if (user && !staff) {
+      const [{ data: clients }, { data: leads }, { data: travelers }] = await Promise.all([
+        supabase.from('clients').select('email').eq('user_id', user.id),
+        supabase.from('quote_requests').select('email').eq('assigned_agent_id', user.id),
+        supabase.from('trip_travelers').select('email, trips!inner(user_id)').eq('trips.user_id', user.id),
+      ]);
+      const allowed = [...(clients || []), ...(leads || []), ...(travelers || [])]
+        .some((row: { email?: string | null }) => row.email?.toLowerCase() === client_email.trim().toLowerCase());
+      if (!allowed) {
+        return new Response(JSON.stringify({ error: 'Recipient is not associated with this advisor' }), {
+          status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
 
     const token = generateToken();
     const expires_at = new Date(Date.now() + expires_hours * 60 * 60 * 1000).toISOString();
 
-    const requestedLinkType = String(link_type).toLowerCase();
+    const requestedLinkType = normalizedType;
     const isFinancing = requestedLinkType === 'financing';
     const normalizedLinkType = isFinancing ? 'financing' : 'payment';
 
@@ -57,10 +89,10 @@ Deno.serve(async (req) => {
       client_email,
       booking_ref: booking_ref || null,
       trip_name: trip_name || null,
-      amount: amount || null,
+      amount: numericAmount,
       notes: notes || null,
       expires_at,
-      single_use,
+      single_use: true,
       active: true,
     });
 
@@ -116,12 +148,12 @@ Deno.serve(async (req) => {
           <tr>
             <td style="padding:36px 30px 28px;">
               <p style="font-size:16px;color:#1a1a1a;margin:0 0 18px;line-height:1.6;">
-                Dear ${client_name},
+                Dear ${escapeHtml(client_name)},
               </p>
               <p style="font-size:15px;color:#4c5562;margin:0 0 24px;line-height:1.6;">
                 ${isPayment
-                  ? `Your secure payment link from Crestwell Travel Services is ready.${trip_name ? ` This link is for your <strong>${trip_name}</strong> booking.` : ''}`
-                  : `You've been invited to complete a travel financing application with Crestwell Travel Services.${trip_name ? ` This is for your <strong>${trip_name}</strong> trip.` : ''}`
+                  ? `Your secure payment link from Crestwell Travel Services is ready.${trip_name ? ` This link is for your <strong>${escapeHtml(trip_name)}</strong> booking.` : ''}`
+                  : `You've been invited to complete a travel financing application with Crestwell Travel Services.${trip_name ? ` This is for your <strong>${escapeHtml(trip_name)}</strong> trip.` : ''}`
                 }
               </p>
 
@@ -162,7 +194,7 @@ Deno.serve(async (req) => {
                 <tr>
                   <td style="padding:14px 16px;">
                     <p style="font-size:13px;color:#92400e;margin:0;line-height:1.5;">
-                      &#128274; <strong>Secure Link:</strong> This link is private and intended only for ${client_name}. 
+                      &#128274; <strong>Secure Link:</strong> This link is private and intended only for ${escapeHtml(client_name)}. 
                       It expires in ${expires_hours} hours${single_use ? ' and can only be used once' : ''}.
                       Do not share this link with others.
                     </p>

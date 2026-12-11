@@ -5,6 +5,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { Resend } from "npm:resend@4.0.1";
+import { escapeHtml, sanitizeEmailHtml } from "../_shared/email-content.ts";
 
 const ALLOWED_ORIGINS = [
   "https://app.crestwelltravels.com",
@@ -70,7 +71,7 @@ async function signUnsubscribe(email: string, campaignId: string): Promise<strin
 }
 
 function renderTemplate(template: string, vars: Record<string, string>): string {
-  return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key) => vars[key] ?? "");
+  return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key) => escapeHtml(vars[key] ?? ""));
 }
 
 function wrapHtml(opts: {
@@ -223,9 +224,9 @@ serve(async (req) => {
       const subject = renderTemplate(campaign.subject ?? "", mergeVars);
       const innerHtml = renderTemplate(campaign.body_html ?? "", mergeVars);
       const html = wrapHtml({
-        bodyHtml: innerHtml,
+        bodyHtml: sanitizeEmailHtml(innerHtml),
         unsubscribeUrl,
-        physicalAddress: PHYSICAL_ADDRESS,
+        physicalAddress: escapeHtml(PHYSICAL_ADDRESS),
       });
 
       try {

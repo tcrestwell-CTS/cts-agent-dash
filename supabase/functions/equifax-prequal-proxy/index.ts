@@ -8,6 +8,7 @@
 // then persist the returned decision back onto the row.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getRequestUser, hasAnyRole } from '../_shared/internal-auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -27,9 +28,16 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
+    const user = await getRequestUser(req);
+    if (!user) return json({ error: 'Unauthorized' }, 401);
+    if (!(await hasAnyRole(user.id, ['admin', 'office_admin']))) {
+      return json({ error: 'Staff credit-check access required' }, 403);
+    }
     const body = await req.json();
     const applicationId = body?.application_id;
-    if (!applicationId) return json({ error: 'application_id is required' }, 400);
+    if (typeof applicationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(applicationId)) {
+      return json({ error: 'A valid application_id is required' }, 400);
+    }
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
@@ -44,6 +52,9 @@ Deno.serve(async (req) => {
 
     if (appError) return json({ error: appError.message }, 500);
     if (!app) return json({ error: 'Application not found' }, 404);
+    if (app.consent_credit_check !== true || !app.signature_name || !app.signed_at) {
+      return json({ error: 'Verified applicant consent is required before a credit check' }, 409);
+    }
 
     const applicant = {
       first_name: app.first_name,
@@ -96,7 +107,8 @@ Deno.serve(async (req) => {
     } else {
       update.equifax_error = String(payload.error ?? `Upstream ${upstream.status}`);
     }
-    await supabase.from('loan_applications').update(update).eq('id', applicationId);
+    const { error: updateError } = await supabase.from('loan_applications').update(update).eq('id', app.id);
+    if (updateError) return json({ error: 'Failed to record the credit-check result' }, 500);
 
     return json(payload, upstream.ok ? 200 : upstream.status);
   } catch (err) {

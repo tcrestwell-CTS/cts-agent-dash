@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const SITE_DOMAIN   = 'https://crestwellgetaways.com';
-const WEBHOOK_TOKEN = 'aseo_wh_9cc6393ec616aada27c28e411855cb90';
+const WEBHOOK_TOKEN = Deno.env.get('ARTICLE_WEBHOOK_SECRET') ?? '';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
   // Verify webhook token
   const authHeader = req.headers.get('Authorization') || '';
   const token = authHeader.replace('Bearer ', '').trim();
-  if (token !== WEBHOOK_TOKEN) {
+  if (!WEBHOOK_TOKEN || token !== WEBHOOK_TOKEN) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

@@ -249,6 +249,20 @@ serve(async (req) => {
     });
   }
 
+  const { data: actorRoles, error: roleError } = await supabase
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", user.id);
+  const canApprove = !roleError && (actorRoles || []).some((entry: { role: string }) =>
+    entry.role === "admin" || entry.role === "office_admin"
+  );
+  if (!canApprove) {
+    return new Response(JSON.stringify({ error: "Staff approval access required" }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   let body: Record<string, unknown> = {};
   try {
     body = await req.json();

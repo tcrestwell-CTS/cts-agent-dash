@@ -364,6 +364,8 @@ serve(async (req: Request) => {
     .select('id, user_id, provider, email_address, last_synced_at')
     .eq('is_active', true);
   if (mailbox_id) query = query.eq('id', mailbox_id);
+  // Human callers can poll only their own watched mailboxes; internal jobs may process all.
+  if (auth.user) query = query.eq('user_id', auth.user.id);
 
   const { data: mailboxes, error } = await query;
   if (error) return json({ error: error.message }, 500);

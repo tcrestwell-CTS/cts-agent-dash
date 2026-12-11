@@ -176,3 +176,44 @@ Deno.test("public articles exclude unpublished and future-scheduled drafts", () 
   assert.ok(statement?.includes("published_at IS NOT NULL AND published_at <= now()"));
   assert.ok(statement?.includes("TO anon, authenticated"));
 });
+
+const authorizationMigration = await Deno.readTextFile(new URL("../../../drizzle/migrations/0024_selected_invitation_financial_authorization.sql", import.meta.url));
+Deno.test("invitation acceptance requires the verified recipient and locks the invitation", () => {
+  const statement = authorizationMigration.split("CREATE OR REPLACE FUNCTION public.has_role")[0];
+  assert.ok(statement.includes("accepting_user_id IS DISTINCT FROM auth.uid()"));
+  assert.ok(statement.includes("email_confirmed_at IS NOT NULL"));
+  assert.ok(statement.includes("lower(email) = lower(user_email)"));
+  assert.ok(statement.includes("FOR UPDATE"));
+  assert.ok(statement.includes("REVOKE EXECUTE ON FUNCTION public.accept_invitation(text,uuid) FROM PUBLIC, anon"));
+});
+Deno.test("role helpers do not disclose another user's roles", () => {
+  for (const name of ["has_role", "is_bookkeeper"]) {
+    const statement = authorizationMigration.split(`CREATE OR REPLACE FUNCTION public.${name}`)[1]?.split("CREATE OR REPLACE FUNCTION")[0];
+    assert.ok(statement?.includes("_user_id = (select auth.uid())"));
+    assert.ok(statement?.includes("ELSE false"));
+  }
+});
+Deno.test("margin recalculation requires ownership and derives advisor splits for non-staff", () => {
+  const statement = authorizationMigration.split("CREATE OR REPLACE FUNCTION public.calculate_booking_margin")[1]?.split("CREATE OR REPLACE FUNCTION")[0];
+  assert.ok(statement?.includes("v_booking.user_id IS DISTINCT FROM (select auth.uid())"));
+  assert.ok(statement?.includes("WHEN (v_is_service OR v_is_staff) AND p_advisor_split IS NOT NULL"));
+  assert.ok(statement?.includes("ELSE public.get_advisor_split_pct(v_booking.user_id)"));
+});
+Deno.test("direct payout and trip-deposit changes require staff or trusted automation", () => {
+  assert.ok(authorizationMigration.includes("BEFORE UPDATE OF advisor_margin_amount"));
+  assert.ok(authorizationMigration.includes("override_approved, override_approved_at, override_approved_by"));
+  assert.ok(authorizationMigration.includes("BEFORE UPDATE OF deposit_amount"));
+  assert.ok(authorizationMigration.includes("Staff approval is required"));
+});
+Deno.test("trip rollups and invoice sequences reject cross-user writes", () => {
+  assert.ok(authorizationMigration.includes("v_owner IS DISTINCT FROM (select auth.uid())"));
+  assert.ok(authorizationMigration.includes("p_user_id IS DISTINCT FROM (select auth.uid())"));
+});
+Deno.test("integrity audits scope financial rows to their owner or staff", () => {
+  const statement = authorizationMigration.split("CREATE OR REPLACE FUNCTION public.audit_account_integrity")[1]?.split("CREATE OR REPLACE FUNCTION")[0];
+  assert.ok(statement?.includes("b.user_id = a.uid"));
+  assert.ok(statement?.includes("t.user_id = a.uid"));
+});
+Deno.test("accounting sync cannot be invoked by public or advisor roles", () => {
+  assert.ok(authorizationMigration.includes("REVOKE EXECUTE ON FUNCTION public._post_qbo_sync_trigger(text,jsonb,jsonb) FROM PUBLIC, anon, authenticated"));
+});

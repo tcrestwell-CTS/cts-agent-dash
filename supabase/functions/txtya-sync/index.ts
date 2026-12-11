@@ -2,6 +2,7 @@
 // Pushes a trip + traveler (primary client or companion) to TxtYa
 // POST body: { trip_id: string, traveler_kind: 'primary' | 'companion', companion_id?: string }
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getRequestUser, hasAnyRole, isInternalCaller } from '../_shared/internal-auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -28,6 +29,12 @@ Deno.serve(async (req) => {
   );
 
   try {
+    const internal = isInternalCaller(req);
+    const user = internal ? null : await getRequestUser(req);
+    if (!internal && !user) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    const staff = user ? await hasAnyRole(user.id, ['admin', 'office_admin']) : false;
     const apiKey = Deno.env.get('TXTYA_API_KEY');
     if (!apiKey) {
       return new Response(
@@ -50,7 +57,10 @@ Deno.serve(async (req) => {
       .select('id, trip_name, destination, departure_date, return_date, client_id, user_id')
       .eq('id', body.trip_id)
       .single();
-    if (tripErr || !trip) throw new Error(`Trip not found: ${tripErr?.message}`);
+    if (tripErr || !trip) throw new Error('Trip not found');
+    if (user && !staff && trip.user_id !== user.id) {
+      return new Response(JSON.stringify({ error: 'Trip access denied' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     // Check per-agency toggle
     const { data: settings } = await supabase
@@ -85,6 +95,7 @@ Deno.serve(async (req) => {
         .from('clients')
         .select('id, name, email, phone')
         .eq('id', trip.client_id)
+        .eq('user_id', trip.user_id)
         .single();
       if (clientErr || !client) throw new Error(`Client not found: ${clientErr?.message}`);
       clientId = client.id;
@@ -95,8 +106,9 @@ Deno.serve(async (req) => {
       if (!body.companion_id) throw new Error('companion_id required for companion sync');
       const { data: companion, error: compErr } = await supabase
         .from('client_companions')
-        .select('id, first_name, last_name, email, phone')
+        .select('id, client_id, first_name, last_name, email, phone')
         .eq('id', body.companion_id)
+        .eq('client_id', trip.client_id)
         .single();
       if (compErr || !companion) throw new Error(`Companion not found: ${compErr?.message}`);
       companionId = companion.id;

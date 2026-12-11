@@ -395,7 +395,7 @@ async function handleAutomateStatus(
             const emailResponse = await fetch(`${supabaseUrl}/functions/v1/send-email`, {
               method: "POST",
               headers: {
-                "Authorization": `Bearer ${supabaseAnonKey}`,
+                "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({
@@ -493,6 +493,20 @@ async function handleSyncBooking(
     );
   }
 
+  // A caller may attach only a client managed by their own CRM account.
+  const { data: ownedClient, error: clientError } = await adminClient
+    .from("clients")
+    .select("id")
+    .eq("id", client_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (clientError || !ownedClient) {
+    return new Response(
+      JSON.stringify({ error: "Client not found" }),
+      { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
   // Check for duplicate confirmation number
   const { data: existing } = await adminClient
     .from("bookings")
@@ -536,7 +550,7 @@ async function handleSyncBooking(
     .from("bookings")
     .insert({
       user_id: user.id,
-      client_id,
+      client_id: ownedClient.id,
       confirmation_number: bookingReference,
       destination,
       depart_date,

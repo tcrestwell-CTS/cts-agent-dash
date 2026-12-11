@@ -48,6 +48,7 @@ serve(async (req: Request) => {
   const action_id = body?.action_id as string | undefined;
   const decision = (body?.decision as string | undefined) ?? 'approve'; // approve | reject
   if (!action_id) return json({ error: 'action_id required' }, 400);
+  if (!['approve', 'reject'].includes(decision)) return json({ error: 'Invalid decision' }, 400);
 
   const db = createClient(SUPA_URL, SUPA_SVC);
 
@@ -77,8 +78,17 @@ serve(async (req: Request) => {
     return json({ ok: true, status: 'rejected' });
   }
 
-  // Dispatch by action_type
+  // Dispatch by action_type. Every write is bound to the action owner's records.
   try {
+    await authorizeActionTarget(db, action);
+    const { data: claimed, error: claimError } = await db
+      .from('ai_proposed_actions')
+      .update({ status: 'applying', approved_by: caller_id, approved_at: new Date().toISOString() })
+      .eq('id', action_id)
+      .eq('status', 'pending')
+      .select('id');
+    if (claimError) throw claimError;
+    if (!claimed?.length) return json({ error: 'Action was already processed' }, 409);
     await dispatch(db, action);
     await db
       .from('ai_proposed_actions')
@@ -104,6 +114,27 @@ serve(async (req: Request) => {
     return json({ error: msg }, 500);
   }
 });
+
+async function authorizeActionTarget(db: ReturnType<typeof createClient>, action: Action): Promise<void> {
+  const needsLead = action.action_type === 'update_lead_status' || action.action_type === 'create_client_from_lead';
+  const needsTrip = action.action_type === 'update_trip_dates' || (action.action_type === 'create_note' && action.target_table === 'trips');
+  const needsBooking = ['attach_confirmation', 'flag_booking_at_risk'].includes(action.action_type) && !!action.target_id;
+  if (needsLead) {
+    const leadId = action.action_type === 'create_client_from_lead'
+      ? String((action.proposed_changes as any)?.quote_request_id ?? action.target_id ?? '')
+      : String(action.target_id ?? '');
+    const { data } = await db.from('quote_requests').select('id').eq('id', leadId).eq('assigned_agent_id', action.user_id).maybeSingle();
+    if (!data) throw new Error('Lead is not assigned to the action owner');
+  }
+  if (needsTrip) {
+    const { data } = await db.from('trips').select('id').eq('id', action.target_id).eq('user_id', action.user_id).maybeSingle();
+    if (!data) throw new Error('Trip does not belong to the action owner');
+  }
+  if (needsBooking) {
+    const { data } = await db.from('bookings').select('id').eq('id', action.target_id).eq('user_id', action.user_id).maybeSingle();
+    if (!data) throw new Error('Booking does not belong to the action owner');
+  }
+}
 
 async function dispatch(
   db: ReturnType<typeof createClient>,

@@ -49,6 +49,18 @@ serve(async (req) => {
     }
 
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    if (!systemMode) {
+      const { data: roles, error: roleError } = await admin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId);
+      const staff = !roleError && (roles || []).some((entry: { role: string }) =>
+        entry.role === "admin" || entry.role === "office_admin"
+      );
+      if (!staff) {
+        return new Response(JSON.stringify({ error: "Staff reconciliation access required" }), { status: 403, headers: corsHeaders });
+      }
+    }
 
     if (systemMode) {
       const { data: runRow } = await admin

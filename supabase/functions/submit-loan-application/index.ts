@@ -3,6 +3,7 @@
 // RLS stays ENABLED on the table — anon key never writes directly
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getRequestUser, isInternalCaller } from '../_shared/internal-auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,6 +15,13 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
+    const internal = isInternalCaller(req);
+    const user = internal ? null : await getRequestUser(req);
+    if (!internal && !user) {
+      return new Response(JSON.stringify({ error: 'Sign in or use the authorized intake service' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
     const body = await req.json();
 
     // Basic required field validation
@@ -24,7 +32,7 @@ Deno.serve(async (req) => {
     }
 
     // Validate autopay consent
-    if (!body.consent_autopay) {
+    if (body.consent_autopay !== true) {
       return new Response(JSON.stringify({ error: 'Auto-payment authorization required' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -39,7 +47,7 @@ Deno.serve(async (req) => {
     }
 
     // Validate consent — must be true
-    if (!body.consent_credit_check || !body.consent_terms) {
+    if (body.consent_credit_check !== true || body.consent_terms !== true) {
       return new Response(JSON.stringify({ error: 'Consent required' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -73,7 +81,7 @@ Deno.serve(async (req) => {
       // applicant identity
       first_name:    body.first_name,
       last_name:     body.last_name,
-      email:         body.email,
+      email:         user?.email || body.email,
       phone:         body.phone          || null,
       alt_phone:     body.alt_phone      || null,
       date_of_birth: body.date_of_birth  || null,
@@ -121,10 +129,10 @@ Deno.serve(async (req) => {
       reference2_relation: body.reference2_relation || null,
 
       // consents & signatures
-      consent_credit_check: body.consent_credit_check ?? false,
-      consent_terms:        body.consent_terms        ?? false,
+      consent_credit_check: body.consent_credit_check === true,
+      consent_terms:        body.consent_terms === true,
       esignature:           body.esignature           || null,
-      consent_autopay:      body.consent_autopay      ?? false,
+      consent_autopay:      body.consent_autopay === true,
       autopay_method:       body.autopay_method       || null,
       autopay_esignature:   body.autopay_esignature   || null,
       autopay_signed_at:    body.consent_autopay ? new Date().toISOString() : null,
@@ -132,7 +140,7 @@ Deno.serve(async (req) => {
 
       // server-controlled
       ip_address:     ip,
-      user_agent:     body.user_agent || null,
+      user_agent:     req.headers.get('user-agent') || null,
       status:         'pending',
       signed_at:      new Date().toISOString(),
       autopay_active: false,

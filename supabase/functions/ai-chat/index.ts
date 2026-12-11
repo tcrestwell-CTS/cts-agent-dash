@@ -277,18 +277,20 @@ async function runTool(name: string, args: any, userId: string, supabase: any) {
         .from("clients")
         .select("id, name, email, phone, created_at")
         .eq("id", args.client_id)
+        .eq("user_id", userId)
         .single();
-      if (cErr) return { error: cErr.message };
+      if (cErr || !client) return { error: "Client not found" };
 
       const [tripsRes, notesRes] = await Promise.all([
         supabase.from("trips")
           .select("id, trip_name, destination, status, depart_date, return_date, total_gross_sales, created_at")
-          .eq("client_id", args.client_id)
+          .eq("client_id", client.id)
+          .eq("user_id", userId)
           .order("created_at", { ascending: false })
           .limit(20),
         supabase.from("client_notes")
           .select("id, note, created_at")
-          .eq("client_id", args.client_id)
+          .eq("client_id", client.id)
           .order("created_at", { ascending: false })
           .limit(10),
       ]);

@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
   const notify = body.notify !== false;
   if (!leadId) return json({ error: "leadId is required" }, 400);
 
-  // Only admins/office admins may assign to someone else; anyone may claim for self.
+  // Assignment changes the advisor who can access the lead, so it is staff-only.
   const { data: roles } = await admin
     .from("user_roles")
     .select("role")
@@ -48,8 +48,8 @@ Deno.serve(async (req) => {
   const isPrivileged = (roles || []).some((r: { role: string }) =>
     ["admin", "office_admin"].includes(r.role)
   );
-  if (!isPrivileged && agentId !== actor.id) {
-    return json({ error: "Not allowed to assign leads to other agents" }, 403);
+  if (!isPrivileged) {
+    return json({ error: "Staff access required to assign leads" }, 403);
   }
 
   const { data: lead, error: updateErr } = await admin

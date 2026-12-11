@@ -219,6 +219,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // ---- Authorization: agent secret OR authenticated user ----
   let authorized = !!AGENT_SECRET && req.headers.get('x-agent-secret') === AGENT_SECRET;
+  const internalCaller = authorized;
+  let actorUserId: string | null = null;
   if (!authorized) {
     const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '');
     if (token && token !== anonKey) {
@@ -226,7 +228,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
         global: { headers: { Authorization: `Bearer ${token}` } },
       });
       const { data } = await userClient.auth.getUser();
-      authorized = !!data.user;
+      actorUserId = data.user?.id ?? null;
+      authorized = !!actorUserId;
     }
   }
   if (!authorized) {
@@ -259,6 +262,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (fetchErr || !lead) {
     return new Response(JSON.stringify({ error: 'lead_not_found' }), { status: 404, headers });
+  }
+  if (!internalCaller && lead.assigned_agent_id !== actorUserId) {
+    const { data: roles, error: roleError } = await admin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', actorUserId);
+    const staff = !roleError && (roles || []).some((entry: { role: string }) =>
+      entry.role === 'admin' || entry.role === 'office_admin'
+    );
+    if (!staff) {
+      return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403, headers });
+    }
   }
   if (!lead.proposal_draft || !lead.proposal_draft.trim()) {
     return new Response(JSON.stringify({ error: 'no_draft', message: 'Generate a proposal before sending.' }), { status: 422, headers });
