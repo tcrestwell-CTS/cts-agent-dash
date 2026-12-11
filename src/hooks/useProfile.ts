@@ -98,7 +98,7 @@ export function useProfile() {
           default_split_payers: (data as any).default_split_payers || 2,
           storefront_enabled: (data as any).storefront_enabled || false,
           storefront_slug: (data as any).storefront_slug || "",
-          storefront_headline: (data as any).storefront_headline || "Your Personal Cruise & Vacation Expert",
+          storefront_headline: (data as any).storefront_headline || "",
           storefront_logo_url: (data as any).storefront_logo_url || "",
           storefront_email: (data as any).storefront_email || "",
         });
