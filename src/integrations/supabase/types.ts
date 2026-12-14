@@ -1124,6 +1124,52 @@ export type Database = {
           },
         ]
       }
+      ai_agent_messages: {
+        Row: {
+          body: NonNullable<Json>
+          created_at: string
+          entity_id: string | null
+          entity_type: string | null
+          from_agent: string
+          handled_at: string | null
+          id: string
+          kind: string
+          status: string
+          subject: string
+          thread_id: string
+          to_agent: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: NonNullable<Json>
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
+          from_agent: string
+          handled_at?: string | null
+          id?: string
+          kind: string
+          status?: string
+          subject: string
+          thread_id?: string
+          to_agent: string
+        }
+        Update: {
+          body?: NonNullable<Json>
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
+          from_agent?: string
+          handled_at?: string | null
+          id?: string
+          kind?: string
+          status?: string
+          subject?: string
+          thread_id?: string
+          to_agent?: string
+        }
+        Relationships: []
+      }
       ai_proposed_actions: {
         Row: {
           action_type: string
