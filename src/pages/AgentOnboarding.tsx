@@ -120,7 +120,6 @@ export default function AgentOnboarding() {
     }
     setSaving(true);
     const payload = {
-      user_id: user.id,
       full_name: form.full_name.trim(),
       phone: form.phone.trim() || null,
       agency_name: form.agency_name.trim() || null,
@@ -128,7 +127,10 @@ export default function AgentOnboarding() {
     };
     const { error } = await supabase
       .from("profiles")
-      .upsert(payload, { onConflict: "user_id" });
+      .update(payload)
+      .eq("user_id", user.id)
+      .select("id")
+      .single();
     setSaving(false);
     if (error) {
       toast.error("We couldn't save your details. Please try again.");

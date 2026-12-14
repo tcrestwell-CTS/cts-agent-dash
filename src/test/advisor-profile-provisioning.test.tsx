@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useProfile } from "@/hooks/useProfile";
 import Auth from "@/pages/Auth";
+import AgentOnboarding from "@/pages/AgentOnboarding";
 
 const mocks = vi.hoisted(() => ({
   user: { id: "advisor-user", email: "advisor@example.com" } as { id: string; email: string } | null,
@@ -14,6 +15,9 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from,
 vi.mock("@/integrations/lovable", () => ({ lovable: { auth: { signInWithOAuth: mocks.oauth } } }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/lib/logger", () => ({ devLog: vi.fn(), devError: vi.fn() }));
+vi.mock("@/hooks/useOnboarding", () => ({ useOnboarding: () => ({ progress: null, completedSteps: 0, totalSteps: 6, progressPercent: 0, isLoading: false }) }));
+vi.mock("@/hooks/useMentorAssignment", () => ({ useMyMentor: () => ({ data: null }) }));
+vi.mock("@/components/layout/DashboardLayout", () => ({ DashboardLayout: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
 const originalLocation = window.location;
 let profiles: Array<{ data: unknown; error: unknown }>;
@@ -83,7 +87,8 @@ describe("advisor profile provisioning", () => {
 });
 
 function invitationSetup(result: { data: unknown; error: unknown }, membership = true) {
-  profiles = [{ data: null, error: null }, { data: membership ? { id: "new-profile" } : null, error: null }];
+  profiles = [{ data: { id: "auto-created-profile" }, error: null }, { data: membership ? { id: "new-profile" } : null, error: null }];
+  let roleReads = 0;
   mocks.from.mockImplementation((table: string) => {
     if (table === "invitations") {
       const invitationQuery = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn() };
@@ -92,7 +97,7 @@ function invitationSetup(result: { data: unknown; error: unknown }, membership =
       invitationQuery.maybeSingle.mockResolvedValue({ data: { id: "inv-1", token: "invitation-token", email: "ADVISOR@example.com", status: "pending", expires_at: "2099-01-01T00:00:00Z" }, error: null });
       return invitationQuery;
     }
-    if (table === "user_roles") return { select: () => ({ eq: async () => ({ data: [{ role: "user" }], error: null }) }) };
+    if (table === "user_roles") return { select: () => ({ eq: async () => ({ data: roleReads++ === 0 ? [] : [{ role: "user" }], error: null }) }) };
     return query;
   });
   mocks.rpc.mockResolvedValue(result);
@@ -129,5 +134,42 @@ describe("invitation completion", () => {
     renderAuth();
     await act(async () => { screen.getByRole("button", { name: "Sign up with Google" }).click(); });
     expect(mocks.oauth).toHaveBeenCalledWith("google", expect.objectContaining({ redirect_uri: "http://localhost:8080/auth?invite=invitation-token" }));
+  });
+  it("keeps existing approved members out of invitation acceptance", async () => {
+    renderAuth("/auth");
+    await waitFor(() => expect(window.location.href).toBe("http://localhost:8080/"));
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("does not welcome an invitee until the granted role reads back", async () => {
+    invitationSetup({ data: true, error: null });
+    const from = mocks.from.getMockImplementation();
+    mocks.from.mockImplementation((table: string) => table === "user_roles"
+      ? { select: () => ({ eq: async () => ({ data: [], error: null }) }) }
+      : from?.(table));
+    renderAuth();
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledOnce());
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("onboarding profile updates", () => {
+  it("saves existing advisor details without attempting an insert", async () => {
+    render(<MemoryRouter><AgentOnboarding /></MemoryRouter>);
+    const save = screen.getByRole("button", { name: "Save my details" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await act(async () => { save.click(); });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ full_name: "Invited Advisor", job_title: "Travel Advisor" }));
+    expect(query.eq).toHaveBeenLastCalledWith("user_id", "advisor-user");
+    expect(query.single).toHaveBeenCalledOnce();
+    expect(mocks.toast.success).toHaveBeenCalledWith("Your details are saved.");
+  });
+  it("does not report a save if the profile is missing", async () => {
+    saved = { data: null, error: { code: "PGRST116" } };
+    render(<MemoryRouter><AgentOnboarding /></MemoryRouter>);
+    const save = screen.getByRole("button", { name: "Save my details" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await act(async () => { save.click(); });
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+    expect(mocks.toast.error).toHaveBeenCalledOnce();
   });
 });

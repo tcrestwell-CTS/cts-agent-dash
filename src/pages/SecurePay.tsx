@@ -212,6 +212,8 @@ export default function SecurePay() {
         if (error) throw error;
         if (!data?.valid) {
           setInvalidReason(data?.reason || "This payment link is no longer valid.");
+        } else if (!Number.isFinite(Number(data.amount)) || Number(data.amount) < 0.5) {
+          setInvalidReason("This payment link has no valid amount. Please ask your advisor for a replacement link with the amount due.");
         } else {
           setLink(data as LinkData);
           setEmail((prev) => prev || data.client_email || "");

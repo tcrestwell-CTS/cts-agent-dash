@@ -80,7 +80,7 @@ const Auth = () => {
       });
 
       try {
-        // Check if user is already a team member (has a profile)
+        // Profiles exist for every login; only a granted role establishes membership.
         const { data: existingProfile, error: profileError } = await supabase
           .from("profiles")
           .select("id")
@@ -95,7 +95,13 @@ const Auth = () => {
 
         if (profileError) throw profileError;
 
-        if (existingProfile) {
+        const { data: existingRoles, error: rolesError } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", user.id);
+        if (rolesError) throw rolesError;
+
+        if (existingProfile && existingRoles?.length) {
           const harborPath = pendingHandoffPath();
           if (harborPath) {
             window.location.href = window.location.origin + harborPath;
@@ -105,13 +111,9 @@ const Auth = () => {
             window.location.href = window.location.origin + nextPath;
             return;
           }
-          const { data: roles } = await supabase
-            .from("user_roles")
-            .select("role")
-            .eq("user_id", user.id);
           const isBookkeeper =
-            !!roles?.some((r) => r.role === "bookkeeper") &&
-            !roles?.some((r) => r.role === "admin" || r.role === "office_admin");
+            existingRoles.some((r) => r.role === "bookkeeper") &&
+            !existingRoles.some((r) => r.role === "admin" || r.role === "office_admin");
           const dest = isBookkeeper ? "/bookkeeper" : "/";
           devLog("[Auth] User has existing profile, redirecting", { dest });
           window.location.href = window.location.origin + dest;
@@ -236,12 +238,14 @@ const Auth = () => {
         if (acceptedProfileError || !acceptedProfile) {
           throw acceptedProfileError || new Error("Advisor membership was not created");
         }
-        toast.success("Welcome! Your account has been set up.");
-
-        const { data: rolesAfter } = await supabase
+        const { data: rolesAfter, error: rolesAfterError } = await supabase
           .from("user_roles")
           .select("role")
           .eq("user_id", user.id);
+        if (rolesAfterError || !rolesAfter?.length) {
+          throw rolesAfterError || new Error("Advisor role was not created");
+        }
+        toast.success("Welcome! Your account has been set up.");
         const isBookkeeperAfter =
           !!rolesAfter?.some((r) => r.role === "bookkeeper") &&
           !rolesAfter?.some((r) => r.role === "admin" || r.role === "office_admin");

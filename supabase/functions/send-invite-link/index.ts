@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2';
 import { getRequestUser, hasAnyRole, isInternalCaller } from '../_shared/internal-auth.ts';
 import { escapeHtml } from '../_shared/email-content.ts';
 
@@ -55,6 +55,11 @@ Deno.serve(async (req) => {
     const normalizedType = String(link_type).toLowerCase();
     const numericAmount = amount === undefined || amount === null || amount === '' ? null : Number(amount);
     const expiryHours = Number(expires_hours);
+    if (['payment', 'deposit'].includes(normalizedType) && (numericAmount === null || !Number.isFinite(numericAmount) || numericAmount < 0.5)) {
+      return new Response(JSON.stringify({ error: 'Payment and deposit links require an amount of at least $0.50' }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
     if (!['payment', 'deposit', 'financing'].includes(normalizedType) || !Number.isInteger(expiryHours) || expiryHours < 1 || expiryHours > 720 || (numericAmount !== null && (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 1000000))) {
       return new Response(JSON.stringify({ error: 'Invalid link type, amount, or expiration' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },

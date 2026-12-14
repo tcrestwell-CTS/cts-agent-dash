@@ -105,6 +105,12 @@ export function SendInviteLinkDialog({
       return;
     }
 
+    const numericAmount = Number(amount);
+    if (linkType !== "financing" && (!amount.trim() || !Number.isFinite(numericAmount) || numericAmount < 0.5 || numericAmount > 1000000)) {
+      toast.error("Enter a payment amount between $0.50 and $1,000,000");
+      return;
+    }
+
     setSending(true);
     try {
       const { data, error } = await supabase.functions.invoke("send-invite-link", {
@@ -198,7 +204,9 @@ export function SendInviteLinkDialog({
                 id="amount"
                 type="number"
                 step="0.01"
-                min="0"
+                min={linkType === "financing" ? "0" : "0.50"}
+                max="1000000"
+                required={linkType !== "financing"}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
