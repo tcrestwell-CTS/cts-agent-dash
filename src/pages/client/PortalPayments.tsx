@@ -23,6 +23,8 @@ import { buildAffirmVcnCheckoutData } from "@/lib/affirmCheckout";
 import { orderPortalPayments } from "@/lib/portalPaymentOrder";
 import { getPortalAuthHeaders } from "@/lib/portalAuthHeaders";
 import { parseLocalDate } from "@/lib/utils";
+import { allowsDirectCardPayment } from "@/lib/portalPaymentMethods";
+import { notifyAffirmCardReady } from "@/lib/affirmCompletion";
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive"; icon: any; className: string }> = {
   paid: { label: "Paid", variant: "default", icon: CheckCircle2, className: "bg-success/10 text-success border-success/30" },
@@ -140,7 +142,7 @@ export default function PortalPayments() {
 
     // Guard: Affirm SDK must be loaded (script in index.html)
     if (typeof (window as any).affirm === "undefined") {
-      toast.error("Affirm is not available. Please try Stripe or contact your agent.");
+      toast.error("Affirm is not available. Please choose CC authorization or contact your agent.");
       return;
     }
 
@@ -178,26 +180,20 @@ export default function PortalPayments() {
          *   3. Send the agent an email
          */
         success: async function (card_response: any) {
-          setAffirmLoading(false);
-          toast.success("Affirm approved! Your agent has been notified.");
-
           try {
             const headers = await getPortalAuthHeaders(session, { includeContentType: true });
-
-            await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-virtual-card`, {
-              method: "POST",
+            await notifyAffirmCardReady({
+              paymentId: selectedPayment.id,
+              checkoutId: card_response.checkout_id,
               headers,
-              body: JSON.stringify({
-                paymentId: selectedPayment.id,
-                method: "affirm",
-                affirmCheckoutId: card_response.checkout_id || null,
-              }),
             });
-
-            // Return to client portal payments page
+            toast.success("Affirm approved! Your agent has been notified.");
             window.location.href = "/client/payments";
-          } catch (err) {
-            console.error("Error notifying agent:", err);
+          } catch (err: any) {
+            console.error("Error saving Affirm card:", err);
+            toast.error(err?.message || "Affirm approved your card, but we couldn't notify your advisor. Please contact your advisor.");
+          } finally {
+            setAffirmLoading(false);
           }
         },
 
@@ -208,7 +204,7 @@ export default function PortalPayments() {
         error: function (error_response: any) {
           setAffirmLoading(false);
           console.error("Affirm error:", error_response);
-          toast.error("Affirm checkout was cancelled or declined. Please try Stripe.");
+          toast.error("Affirm checkout was cancelled or declined. Please try again or choose CC authorization.");
         },
 
         checkout_data: checkoutData,
@@ -404,13 +400,13 @@ export default function PortalPayments() {
               {selectedPayment?.trip_name && (
                 <> for <strong>{selectedPayment.trip_name}</strong></>
               )}
-              . Pick the option that works best for you — all three are secure.
+              . Pick the option that works best for you.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 mt-1">
             {/* Option 1 — Card (recommended), hidden when the advisor turned it off */}
-            {selectedPayment?.allow_card_payment !== false && (
+            {allowsDirectCardPayment(selectedPayment) && (
             <button
               onClick={handleStripePayment}
               className="w-full text-left rounded-xl border-2 border-primary/40 bg-primary/5 hover:bg-primary/10 hover:border-primary transition-all p-4"
@@ -480,14 +476,15 @@ export default function PortalPayments() {
                     }),
                   });
                   const result = await res.json();
+                  if (!res.ok) throw new Error(result.error || "Could not create your card authorization form.");
                   if (result.ccAccessToken) {
                     window.location.href = `/authorize/${result.ccAccessToken}`;
                   } else {
-                    toast.info("Your advisor will send you a secure card authorization form shortly.");
+                    throw new Error("Your advisor needs to create a card authorization form for this payment.");
                   }
-                } catch (err) {
-                  console.error("Error:", err);
-                  toast.error("Something went wrong. Please try again.");
+                } catch (err: any) {
+                  console.error("CC authorization error:", err);
+                  toast.error(err?.message || "Could not create your card authorization form.");
                 }
               }}
               className="w-full text-left rounded-xl border-2 border-border hover:border-muted-foreground/30 hover:bg-muted/30 transition-all p-4"

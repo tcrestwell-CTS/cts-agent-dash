@@ -40,6 +40,7 @@ interface ReservationData {
     notes: string | null;
     selected_cabin_option_id: string | null;
     cover_image_url: string | null;
+    allow_card_payment?: boolean | null;
   };
   client: {
     name: string;
@@ -283,6 +284,14 @@ export default function GroupReservation() {
                 >
                   <CreditCard className="h-4 w-4 mr-2" />
                   Pay Deposit — {currency(data.depositPayment?.amount || 0)}
+                </Button>
+              )}
+              {!depositPaid && data.subTrip.allow_card_payment === false && !data.cardAuth && (
+                <Button asChild className="w-full mt-5 text-white" style={{ backgroundColor: primaryColor }}>
+                  <Link to="/client/payments">
+                    <CreditCard className="h-4 w-4 mr-2" />
+                    Choose Affirm or CC Authorization
+                  </Link>
                 </Button>
               )}
               {!depositPaid && data.cardAuth?.status === "pending" && (

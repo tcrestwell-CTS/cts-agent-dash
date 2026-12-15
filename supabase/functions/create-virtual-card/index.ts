@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { logPaymentAttempt } from "../_shared/payment-ip-log.ts";
 import { isInternalCaller, getRequestUser, hasAnyRole } from "../_shared/internal-auth.ts";
+import { verifyAffirmVirtualCard } from "../_shared/affirm-vcn.ts";
 
 /**
  * create-virtual-card
@@ -42,18 +43,56 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // ── Auth: internal caller (service role / agent secret) or an agent JWT ──
+    // Internal services, agents, and the portal client who owns the trip may call.
     const internal = isInternalCaller(req);
-    let callerUserId: string | null = null;
+    const user = internal ? null : await getRequestUser(req);
+    const callerUserId = user?.id || null;
+    let portalClientId: string | null = null;
+    let presentedAccessVersion: number | null = null;
+
     if (!internal) {
-      const user = await getRequestUser(req);
-      if (!user) {
+      const portalToken = req.headers.get("x-portal-token");
+      if (portalToken) {
+        const { data: portalSession } = await supabase
+          .from("client_portal_sessions")
+          .select("client_id, portal_access_version")
+          .eq("token", portalToken)
+          .gt("expires_at", new Date().toISOString())
+          .not("verified_at", "is", null)
+          .maybeSingle();
+        if (portalSession) {
+          portalClientId = portalSession.client_id;
+          presentedAccessVersion = portalSession.portal_access_version;
+        }
+      }
+      if (!portalClientId && callerUserId) {
+        const { data: profile } = await supabase
+          .from("client_profiles")
+          .select("client_id, portal_access_version")
+          .eq("auth_user_id", callerUserId)
+          .maybeSingle();
+        if (profile) {
+          portalClientId = profile.client_id;
+          presentedAccessVersion = profile.portal_access_version;
+        }
+      }
+      if (portalClientId) {
+        const { data: accessClient } = await supabase
+          .from("clients")
+          .select("portal_access_version")
+          .eq("id", portalClientId)
+          .maybeSingle();
+        if (!accessClient || accessClient.portal_access_version !== presentedAccessVersion) {
+          return new Response(JSON.stringify({ error: "Portal access has been reset. Please verify your email again." }), {
+            status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      } else if (!callerUserId) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      callerUserId = user.id;
     }
 
     const body = await req.json();
@@ -90,14 +129,37 @@ serve(async (req) => {
       .eq("id", payment.trip_id)
       .single();
 
-    // Non-internal callers must own the payment/trip (or be an admin)
-    if (!internal && callerUserId) {
-      const owns = payment.user_id === callerUserId || trip?.user_id === callerUserId;
-      if (!owns && !(await hasAnyRole(callerUserId, ["admin", "office_admin"]))) {
-        return new Response(JSON.stringify({ error: "Forbidden" }), {
-          status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+    // Agents can manage their own trips. Portal clients may complete only Affirm
+    // for their own pending payment; they cannot create Stripe issuing cards.
+    if (!internal) {
+      const owns = callerUserId && (payment.user_id === callerUserId || trip?.user_id === callerUserId);
+      const isAdmin = callerUserId && await hasAnyRole(callerUserId, ["admin", "office_admin"]);
+      if (!owns && !isAdmin) {
+        if (method !== "affirm" || !portalClientId || payment.status !== "pending") {
+          return new Response(JSON.stringify({ error: "Forbidden" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        const { data: portalClient } = await supabase
+          .from("clients")
+          .select("email")
+          .eq("id", portalClientId)
+          .maybeSingle();
+        let linkedClientIds = [portalClientId];
+        if (portalClient?.email) {
+          const { data: siblings } = await supabase
+            .from("clients")
+            .select("id")
+            .eq("email", portalClient.email);
+          linkedClientIds = [...new Set((siblings || []).map((row: { id: string }) => row.id))];
+        }
+        if (!trip?.client_id || !linkedClientIds.includes(trip.client_id)) {
+          return new Response(JSON.stringify({ error: "Forbidden" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
       }
     }
 
@@ -234,14 +296,33 @@ serve(async (req) => {
 
     // ── AFFIRM FLOW ──────────────────────────────────────────────────
     if (method === "affirm") {
-      virtualCardId = affirmCheckoutId || null;
-
+      if (typeof affirmCheckoutId !== "string" || !affirmCheckoutId.trim()) {
+        return new Response(JSON.stringify({ error: "Affirm checkout reference is required" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const publicKey = Deno.env.get("AFFIRM_PUBLIC_KEY");
+      const privateKey = Deno.env.get("AFFIRM_PRIVATE_KEY");
+      if (!publicKey || !privateKey) {
+        return new Response(JSON.stringify({ error: "Affirm is not configured" }), {
+          status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      try {
+        await verifyAffirmVirtualCard({ checkoutId: affirmCheckoutId.trim(), publicKey, privateKey });
+      } catch (verificationError) {
+        console.error("Affirm verification error:", verificationError instanceof Error ? verificationError.message : "Unknown error");
+        return new Response(JSON.stringify({ error: "Affirm could not verify this virtual card" }), {
+          status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      virtualCardId = affirmCheckoutId.trim();
       notificationTitle = `💳 Affirm Virtual Card Ready`;
       notificationMessage = `${clientName} has been approved for ${formattedAmount} via Affirm for "${tripName}". A virtual card has been issued. Retrieve the card details from your dashboard.`;
     }
 
     // ── Update the trip_payments record ───────────────────────────────
-    await supabase
+    const { error: updateError } = await supabase
       .from("trip_payments")
       .update({
         payment_method_choice: method,
@@ -249,9 +330,10 @@ serve(async (req) => {
         virtual_card_id: virtualCardId || null,
       })
       .eq("id", paymentId);
+    if (updateError) throw new Error(updateError.message);
 
     // ── Create agent notification ────────────────────────────────────
-    await supabase.from("agent_notifications").insert({
+    const { error: notificationError } = await supabase.from("agent_notifications").insert({
       user_id: agentUserId,
       type: "virtual_card_ready",
       title: notificationTitle,
@@ -259,6 +341,7 @@ serve(async (req) => {
       trip_payment_id: paymentId,
       trip_id: payment.trip_id,
     });
+    if (notificationError) throw new Error(notificationError.message);
 
     // ── Send email notification to agent ──────────────────────────────
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");

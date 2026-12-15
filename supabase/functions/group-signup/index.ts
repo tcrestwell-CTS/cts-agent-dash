@@ -205,7 +205,7 @@ Deno.serve(async (req) => {
 
       const { data: subTrip } = await supabaseAdmin
         .from("trips")
-        .select("id, trip_name, destination, depart_date, return_date, status, notes, selected_cabin_option_id, cover_image_url, client_id, user_id")
+        .select("id, trip_name, destination, depart_date, return_date, status, notes, selected_cabin_option_id, cover_image_url, client_id, user_id, allow_card_payment")
         .eq("id", subTripIdParam)
         .eq("parent_trip_id", parentTrip.id)
         .maybeSingle();
@@ -281,7 +281,7 @@ Deno.serve(async (req) => {
 
       // Build a live pay link for the deposit, minting a secure link if needed.
       let payUrl: string | null = null;
-      if (!cardAuth && depositPayment && depositPayment.status !== "paid") {
+      if (!cardAuth && subTrip.allow_card_payment !== false && depositPayment && depositPayment.status !== "paid") {
         const clientName = client?.name || "Traveler";
         const clientEmail = (client?.email || "").toLowerCase().trim();
         const ref = `TP-${depositPayment.id.slice(0, 8).toUpperCase()}`;

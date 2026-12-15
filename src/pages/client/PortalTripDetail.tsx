@@ -29,6 +29,10 @@ import { ApprovalStatePanel } from "@/components/client/ApprovalStatePanel";
 import { BookingOptionsCard } from "@/components/client/BookingOptionsCard";
 import { orderPortalPayments } from "@/lib/portalPaymentOrder";
 import { SafeHtml } from "@/components/ui/rich-text-editor";
+import { allowsDirectCardPayment } from "@/lib/portalPaymentMethods";
+import { notifyAffirmCardReady } from "@/lib/affirmCompletion";
+import { getPortalAuthHeaders } from "@/lib/portalAuthHeaders";
+import { usePortalAuth } from "@/contexts/PortalAuthContext";
 
 const categoryIcons: Record<string, string> = {
   flight: "✈️", lodging: "🏨", cruise: "🚢", transportation: "🚗",
@@ -52,6 +56,7 @@ export default function PortalTripDetail() {
   const { data: ccData } = usePortalCCAuthorizations(tripId);
   const { data: selectionsData } = usePortalOptionSelections(tripId);
   const { data: lineSelectionsData } = usePortalLineSelections(tripId);
+  const { session } = usePortalAuth();
   const approveItinerary = useApproveItinerary();
   const selectOption = useSelectOption();
   const [showItinerary, setShowItinerary] = useState(false);
@@ -74,15 +79,10 @@ export default function PortalTripDetail() {
 
   const notifyAgentPaymentMethod = useCallback(async (method: string) => {
     try {
-      const portalSession = localStorage.getItem("portal_session");
-      const portalToken = portalSession ? JSON.parse(portalSession).token : null;
+      const headers = await getPortalAuthHeaders(session, { includeContentType: true });
       await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/portal-data?resource=notify-payment-method`, {
         method: "POST",
-        headers: {
-          "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          "x-portal-token": portalToken || "",
-          "Content-Type": "application/json",
-        },
+        headers,
         body: JSON.stringify({
           tripId,
           paymentId: selectedPayment?.id,
@@ -92,7 +92,7 @@ export default function PortalTripDetail() {
     } catch (err) {
       console.error("Failed to notify agent of payment method:", err);
     }
-  }, [tripId, selectedPayment]);
+  }, [tripId, selectedPayment, session]);
 
   const handleAgreementAccepted = () => {
     setShowAgreement(false);
@@ -130,7 +130,7 @@ export default function PortalTripDetail() {
   const handleAffirmPayment = async () => {
     if (!selectedPayment) return;
     if (typeof (window as any).affirm === "undefined") {
-      toast.error("Affirm is not available. Please try card payment or contact your agent.");
+      toast.error("Affirm is not available. Please choose CC authorization or contact your agent.");
       return;
     }
 
@@ -156,19 +156,21 @@ export default function PortalTripDetail() {
       affirm.checkout(checkoutData);
       affirm.checkout.open_vcn({
         success: async function (card_response: any) {
-          setAffirmLoading(false);
-          toast.success("Affirm approved! Your agent has been notified.");
           try {
-            const portalSession = localStorage.getItem("portal_session");
-            const portalToken = portalSession ? JSON.parse(portalSession).token : null;
-            await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-virtual-card`, {
-              method: "POST",
-              headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "x-portal-token": portalToken || "", "Content-Type": "application/json" },
-              body: JSON.stringify({ paymentId: selectedPayment.id, method: "affirm", affirmCheckoutId: card_response.checkout_id || null }),
+            const headers = await getPortalAuthHeaders(session, { includeContentType: true });
+            await notifyAffirmCardReady({
+              paymentId: selectedPayment.id,
+              checkoutId: card_response.checkout_id,
+              headers,
             });
-            // Return to the client portal trip page
+            toast.success("Affirm approved! Your agent has been notified.");
             window.location.href = `/client/trips/${tripId}`;
-          } catch (err) { console.error("Error notifying agent:", err); }
+          } catch (err: any) {
+            console.error("Error saving Affirm card:", err);
+            toast.error(err?.message || "Affirm approved your card, but we couldn't notify your advisor. Please contact your advisor.");
+          } finally {
+            setAffirmLoading(false);
+          }
         },
         error: function () {
           setAffirmLoading(false);
@@ -1156,6 +1158,7 @@ export default function PortalTripDetail() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 mt-2">
+            {allowsDirectCardPayment(trip) && (
             <button
               onClick={handleStripePayment}
               className="w-full flex items-start gap-4 p-4 rounded-lg border-2 border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-left"
@@ -1168,6 +1171,7 @@ export default function PortalTripDetail() {
                 <p className="text-sm text-muted-foreground mt-0.5">Pay instantly using your credit or debit card via secure checkout.</p>
               </div>
             </button>
+            )}
             <button
               onClick={handleAffirmPayment}
               className="w-full flex items-start gap-4 p-4 rounded-lg border-2 border-border hover:border-accent/50 hover:bg-accent/5 transition-all text-left"
@@ -1188,15 +1192,10 @@ export default function PortalTripDetail() {
                   setShowMethodDialog(false);
                   toast.info("Preparing your authorization form...");
                   try {
-                    const portalSession = localStorage.getItem("portal_session");
-                    const portalToken = portalSession ? JSON.parse(portalSession).token : null;
+                    const headers = await getPortalAuthHeaders(session, { includeContentType: true });
                     const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/portal-data?resource=notify-payment-method`, {
                       method: "POST",
-                      headers: {
-                        "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-                        "x-portal-token": portalToken || "",
-                        "Content-Type": "application/json",
-                      },
+                      headers,
                       body: JSON.stringify({
                         tripId,
                         paymentId: selectedPayment?.id,
@@ -1204,20 +1203,20 @@ export default function PortalTripDetail() {
                       }),
                     });
                     const result = await res.json();
+                    if (!res.ok) throw new Error(result.error || "Could not create your card authorization form.");
                     if (result.ccAccessToken) {
                       window.location.href = `/authorize/${result.ccAccessToken}`;
                     } else {
-                      // Fallback: check existing pending auths
                       const pendingAuth = ccData?.authorizations?.find((a: any) => a.status === "pending");
                       if (pendingAuth) {
                         window.location.href = `/authorize/${pendingAuth.access_token}`;
                       } else {
-                        toast.info("Your advisor will send you a secure card authorization form shortly.");
+                        throw new Error("Your advisor needs to create a card authorization form for this payment.");
                       }
                     }
-                  } catch (err) {
-                    console.error("Error:", err);
-                    toast.error("Something went wrong. Please try again.");
+                  } catch (err: any) {
+                    console.error("CC authorization error:", err);
+                    toast.error(err?.message || "Could not create your card authorization form.");
                   }
                 }}
                 className="w-full flex items-start gap-4 p-4 rounded-lg border-2 border-border hover:border-muted-foreground/30 hover:bg-muted/30 transition-all text-left"
