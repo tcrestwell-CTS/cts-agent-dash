@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 
 const FN_URL = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/trip-feedback`;
 
@@ -66,6 +68,7 @@ export default function TripFeedback() {
   const [error, setError] = useState<string | null>(null);
   const [context, setContext] = useState<Context | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.tripFeedback);
   const [done, setDone] = useState(false);
 
   const [overall, setOverall] = useState(initialRating >= 1 && initialRating <= 5 ? initialRating : 0);
@@ -108,6 +111,7 @@ export default function TripFeedback() {
       toast.error("Please give an overall star rating first.");
       return;
     }
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmitting(true);
     try {
       const res = await fetch(FN_URL, {
@@ -121,6 +125,7 @@ export default function TripFeedback() {
           private_comments: privateComments,
           allow_public_use: allowPublic,
           would_recommend: wouldRecommend,
+          turnstile_token: captcha.token,
         }),
       });
       const data = await res.json();
@@ -129,6 +134,7 @@ export default function TripFeedback() {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not submit your feedback");
     } finally {
+      captcha.reset();
       setSubmitting(false);
     }
   };
@@ -261,7 +267,8 @@ export default function TripFeedback() {
                 </div>
               </div>
 
-              <Button className="w-full" size="lg" onClick={submit} disabled={submitting}>
+              {captcha.widget}
+              <Button className="w-full" size="lg" onClick={submit} disabled={submitting || !captcha.token}>
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Submit feedback
               </Button>

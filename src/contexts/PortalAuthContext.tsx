@@ -17,9 +17,9 @@ interface PortalAuthContextType {
   /** Legacy magic-link login */
   loginWithToken: (token: string) => Promise<{ success: boolean; error?: string }>;
   /** Supabase Auth email/password login */
-  loginWithPassword: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  loginWithPassword: (email: string, password: string, captchaToken?: string) => Promise<{ success: boolean; error?: string }>;
   /** Register a new client account (email/password) */
-  signUp: (email: string, password: string) => Promise<{ success: boolean; error?: string; needsConfirmation?: boolean }>;
+  signUp: (email: string, password: string, captchaToken?: string) => Promise<{ success: boolean; error?: string; needsConfirmation?: boolean }>;
   logout: () => void;
   /** Whether the current session is a persistent (Supabase Auth) session */
   isPersistent: boolean;
@@ -177,10 +177,11 @@ export function PortalAuthProvider({ children }: { children: React.ReactNode }) 
     return { success: true };
   }, []);
 
-  const loginWithPassword = useCallback(async (email: string, password: string) => {
+  const loginWithPassword = useCallback(async (email: string, password: string, captchaToken?: string) => {
     const { data, error } = await supabase.auth.signInWithPassword({
       email: email.toLowerCase().trim(),
       password,
+      ...(captchaToken ? { options: { captchaToken } } : {}),
     });
     if (error) return { success: false, error: error.message };
 
@@ -195,7 +196,7 @@ export function PortalAuthProvider({ children }: { children: React.ReactNode }) 
     return { success: true };
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
+  const signUp = useCallback(async (email: string, password: string, captchaToken?: string) => {
     // First check if a client record exists for this email
     const { data: checkData } = await supabase.functions.invoke("portal-auth", {
       body: { action: "check-client-email", email: email.toLowerCase().trim() },
@@ -210,6 +211,7 @@ export function PortalAuthProvider({ children }: { children: React.ReactNode }) 
       options: {
         emailRedirectTo: `${window.location.origin}/client/login`,
         data: { user_type: "client" },
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
     if (error) return { success: false, error: error.message };

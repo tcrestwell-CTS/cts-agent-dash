@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { verify_turnstile } from "../_shared/turnstile.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { escapeHtml } from "../_shared/rentalEmail.ts";
 
@@ -131,6 +132,17 @@ const handler = async (req: Request): Promise<Response> => {
     if (req.method === "POST") {
       const body = await req.json();
       const { token, action } = body;
+
+      // Bot check for the anonymous traveler responses; signed-in and card actions authenticate another way.
+      const turnstileAction = action === "select_itinerary"
+        ? "itinerary_choice"
+        : action === "confirm_budget" || action === "request_budget_change"
+          ? "budget_response"
+          : null;
+      if (turnstileAction) {
+        const blocked = await verify_turnstile(req, body, turnstileAction, corsHeaders);
+        if (blocked) return blocked;
+      }
 
       if (!token) {
         return new Response(JSON.stringify({ error: "token required" }), {

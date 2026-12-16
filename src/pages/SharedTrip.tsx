@@ -26,6 +26,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 import { STRIPE_PUBLISHABLE_KEY } from "@/lib/stripePublishableKey";
 import { SafeHtml } from "@/components/ui/rich-text-editor";
 import { supabase } from "@/integrations/supabase/client";
@@ -307,6 +309,7 @@ export default function SharedTrip() {
   const [selectedItineraryId, setSelectedItineraryId] = useState<string | null>(null);
   const [pendingChoiceId, setPendingChoiceId] = useState<string | null>(null);
   const [submittingChoice, setSubmittingChoice] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.itineraryChoice);
   const [submittingCabinId, setSubmittingCabinId] = useState<string | null>(null);
 
   // Confirmation overlay state
@@ -452,6 +455,7 @@ export default function SharedTrip() {
   // Confirm itinerary choice
   const confirmChoice = async () => {
     if (!pendingChoiceId || !token) return;
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmittingChoice(true);
     try {
       const res = await fetch(
@@ -467,6 +471,7 @@ export default function SharedTrip() {
             action: "select_itinerary",
             itinerary_id: pendingChoiceId,
             user_agent: navigator.userAgent,
+            turnstile_token: captcha.token,
           }),
         }
       );
@@ -490,6 +495,7 @@ export default function SharedTrip() {
     } catch {
       toast.error("We couldn't save your choice. Please try again.");
     } finally {
+      captcha.reset();
       setSubmittingChoice(false);
     }
   };
@@ -1123,10 +1129,11 @@ export default function SharedTrip() {
               as your preferred itinerary. Your travel advisor will be notified and this will become the active itinerary in your client portal.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {captcha.widget}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={submittingChoice}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              disabled={submittingChoice}
+              disabled={submittingChoice || !captcha.token}
               onClick={(e) => {
                 e.preventDefault();
                 confirmChoice();

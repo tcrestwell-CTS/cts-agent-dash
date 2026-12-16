@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
+import { verify_turnstile } from "../_shared/turnstile.ts";
 
 // ── Allowed origins for CORS ─────────────────────────────────────────────────
 const ALLOWED_ORIGINS = [
@@ -296,6 +297,28 @@ const handler = async (req: Request): Promise<Response> => {
       const ip = getClientIP(req);
       const rl = checkRateLimit(`portal-magic:${ip}`, 3, 60);
       if (rl) return rateLimitResponse(rl.retryAfter, headers);
+
+      // Bot check for anonymous requests; a signed-in team member sending a client their link is exempt.
+      let staffCaller = false;
+      const linkAuthHeader = req.headers.get("Authorization");
+      if (linkAuthHeader?.startsWith("Bearer ")) {
+        const callerClient = createClient(
+          Deno.env.get("SUPABASE_URL")!,
+          Deno.env.get("SUPABASE_ANON_KEY")!,
+          { global: { headers: { Authorization: linkAuthHeader } } }
+        );
+        const { data: { user: caller } } = await callerClient.auth.getUser();
+        if (caller) {
+          const { data: isMember } = await supabaseAdmin.rpc("is_team_member", { _user_id: caller.id });
+          staffCaller = isMember === true;
+        }
+      }
+      if (staffCaller) {
+        delete body.turnstile_token;
+      } else {
+        const blocked = await verify_turnstile(req, body, "portal_access_link", headers);
+        if (blocked) return blocked;
+      }
 
       const { email } = body;
       // SECURITY FIX: origin is NO LONGER accepted from request body

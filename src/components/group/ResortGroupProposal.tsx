@@ -13,12 +13,15 @@ import { ChevronLeft, Images } from "lucide-react";
 import { money } from "@/lib/hawaiiProposal";
 import { CABIN_CLASSES, FLIGHT_CHOICES, WAMSLEY_PROPOSAL_CONFIG, type ResortGroupProposalConfig } from "@/lib/resortGroupProposal";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 import { trackLeadOnce } from "@/lib/analytics";
 
 export function ResortGroupProposal({ token, data }: { token: string; data: any }) {
   const config = (data.trip.group_landing_content?.proposal_config || WAMSLEY_PROPOSAL_CONFIG) as ResortGroupProposalConfig;
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.groupResortSelection);
   const [accepted, setAccepted] = useState(false);
   const [gallery, setGallery] = useState<{ room: string; photos: string[]; index: number } | null>(null);
   const step = (d: number) => setGallery((g) => g && { ...g, index: (g.index + d + g.photos.length) % g.photos.length });
@@ -49,12 +52,13 @@ export function ResortGroupProposal({ token, data }: { token: string; data: any 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!canSubmit) { toast.error("Choose dates, a room, guests per room with names, flight preference, and accept the terms."); return; }
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmitting(true);
     try {
       const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/group-signup`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-        body: JSON.stringify({ token, action: "submit_resort_selection", ...form, guest_names: names, guests_per_room: guests, disclosure_accepted: accepted }),
+        body: JSON.stringify({ token, action: "submit_resort_selection", ...form, guest_names: names, guests_per_room: guests, disclosure_accepted: accepted, turnstile_token: captcha.token }),
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || "Unable to submit selections");
@@ -65,7 +69,7 @@ export function ResortGroupProposal({ token, data }: { token: string; data: any 
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Unable to submit selections");
-    } finally { setSubmitting(false); }
+    } finally { captcha.reset(); setSubmitting(false); }
   };
 
   if (submitted) {
@@ -186,7 +190,8 @@ export function ResortGroupProposal({ token, data }: { token: string; data: any 
             <Checkbox id="disclosure" checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-1 border-accent data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground" />
             <Label htmlFor="disclosure" className="text-sm leading-relaxed text-primary-foreground cursor-pointer">I understand prices and availability can change until booked and confirmed. Taxes, resort fees, airfare and other charges are confirmed separately before payment.</Label>
           </div>
-          <Button type="submit" size="lg" disabled={!canSubmit || submitting} className="mt-8 bg-accent text-accent-foreground hover:bg-accent/90 min-h-12 h-auto px-8 py-3">{submitting ? "Submitting…" : "Submit my room request"}<ChevronRight className="ml-2 h-5 w-5" /></Button>
+          <div className="mt-6 max-w-sm">{captcha.widget}</div>
+          <Button type="submit" size="lg" disabled={!canSubmit || submitting || !captcha.token} className="mt-4 bg-accent text-accent-foreground hover:bg-accent/90 min-h-12 h-auto px-8 py-3">{submitting ? "Submitting…" : "Submit my room request"}<ChevronRight className="ml-2 h-5 w-5" /></Button>
         </div>
       </section>
     </form>

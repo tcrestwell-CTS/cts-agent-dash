@@ -8,6 +8,8 @@ import { Mail, Loader2, CheckCircle, KeyRound, Eye, EyeOff } from "lucide-react"
 import { toast } from "sonner";
 import portalHero from "@/assets/portal-hero.jpg";
 import crestwellLogo from "@/assets/crestwell-logo.png";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_FAILED_MESSAGE, TURNSTILE_REQUIRED_MESSAGE, isCaptchaError } from "@/lib/turnstile";
 
 type Mode = "choose" | "magic-link" | "sign-in" | "sign-up";
 
@@ -23,6 +25,9 @@ export default function PortalLogin() {
   const [searchParams] = useSearchParams();
   const { loginWithToken, loginWithPassword, signUp, session } = usePortalAuth();
   const navigate = useNavigate();
+  const signInCaptcha = useTurnstile(TURNSTILE_ACTIONS.portalSignIn);
+  const signUpCaptcha = useTurnstile(TURNSTILE_ACTIONS.portalSignUp);
+  const linkCaptcha = useTurnstile(TURNSTILE_ACTIONS.portalAccessLink);
 
   useEffect(() => {
     document.title = "Crestwell Travel Services - Client";
@@ -62,11 +67,18 @@ export default function PortalLogin() {
   const handlePasswordSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) return;
+    if (!signInCaptcha.token) {
+      toast.error(TURNSTILE_REQUIRED_MESSAGE);
+      return;
+    }
     setAuthLoading(true);
-    const result = await loginWithPassword(email, password);
+    const result = await loginWithPassword(email, password, signInCaptcha.token);
+    signInCaptcha.reset();
     if (!result.success) {
       const msg = result.error || "Sign in failed.";
-      if (msg.toLowerCase().includes("invalid login credentials")) {
+      if (isCaptchaError(msg)) {
+        toast.error(TURNSTILE_FAILED_MESSAGE);
+      } else if (msg.toLowerCase().includes("invalid login credentials")) {
         toast.error("Invalid credentials. If you signed up with Google, please use the Google sign-in option instead.", { duration: 6000 });
       } else {
         toast.error(msg);
@@ -82,11 +94,18 @@ export default function PortalLogin() {
       toast.error("Password must be at least 6 characters.");
       return;
     }
+    if (!signUpCaptcha.token) {
+      toast.error(TURNSTILE_REQUIRED_MESSAGE);
+      return;
+    }
     setAuthLoading(true);
-    const result = await signUp(email, password);
+    const result = await signUp(email, password, signUpCaptcha.token);
+    signUpCaptcha.reset();
     if (!result.success) {
       const msg = result.error || "Sign up failed.";
-      if (msg.toLowerCase().includes("already registered") || msg.toLowerCase().includes("already exists")) {
+      if (isCaptchaError(msg)) {
+        toast.error(TURNSTILE_FAILED_MESSAGE);
+      } else if (msg.toLowerCase().includes("already registered") || msg.toLowerCase().includes("already exists")) {
         toast.error("An account with this email already exists. If you signed up with Google, please use the Google sign-in option.", { duration: 6000 });
       } else {
         toast.error(msg);
@@ -100,6 +119,10 @@ export default function PortalLogin() {
   const handleSendLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
+    if (!linkCaptcha.token) {
+      toast.error(TURNSTILE_REQUIRED_MESSAGE);
+      return;
+    }
 
     setSending(true);
     try {
@@ -110,13 +133,17 @@ export default function PortalLogin() {
           "Content-Type": "application/json",
           apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
         },
-        body: JSON.stringify({ action: "send-magic-link", email: email.trim() }),
+        body: JSON.stringify({ action: "send-magic-link", email: email.trim(), turnstile_token: linkCaptcha.token }),
       });
+      if (res.status === 403) throw new Error("captcha");
       if (!res.ok) throw new Error("Failed");
       setSent(true);
-    } catch {
-      toast.error("Failed to send access link. Please try again.");
+    } catch (err) {
+      toast.error(isCaptchaError(err instanceof Error ? err.message : "")
+        ? TURNSTILE_FAILED_MESSAGE
+        : "Failed to send access link. Please try again.");
     } finally {
+      linkCaptcha.reset();
       setSending(false);
     }
   };
@@ -187,7 +214,8 @@ export default function PortalLogin() {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <Button type="submit" className="w-full" disabled={authLoading}>
+            {signInCaptcha.widget}
+            <Button type="submit" className="w-full" disabled={authLoading || !signInCaptcha.token}>
               {authLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <KeyRound className="h-4 w-4 mr-2" />}
               Sign In
             </Button>
@@ -242,7 +270,8 @@ export default function PortalLogin() {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <Button type="submit" className="w-full" disabled={authLoading}>
+            {signUpCaptcha.widget}
+            <Button type="submit" className="w-full" disabled={authLoading || !signUpCaptcha.token}>
               {authLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
               Create Account
             </Button>
@@ -277,7 +306,8 @@ export default function PortalLogin() {
               required
               disabled={sending}
             />
-            <Button type="submit" className="w-full" disabled={sending}>
+            {linkCaptcha.widget}
+            <Button type="submit" className="w-full" disabled={sending || !linkCaptcha.token}>
               {sending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Mail className="h-4 w-4 mr-2" />}
               Send Access Link
             </Button>

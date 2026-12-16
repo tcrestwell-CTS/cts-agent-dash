@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
+import { verify_turnstile } from "../_shared/turnstile.ts";
 import { hasAnyRole } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
@@ -311,6 +312,8 @@ Deno.serve(async (req) => {
 
     // ── Action: submit-update (public, token-based) ────────────────────
     if (action === "submit-update") {
+      const blocked = await verify_turnstile(req, body, "client_update", corsHeaders);
+      if (blocked) return blocked;
       if (!token) {
         return new Response(JSON.stringify({ error: "Token required" }), {
           status: 400,

@@ -119,6 +119,7 @@ const ClientDetail = () => {
     }
     setIsSendingPortalLink(true);
     try {
+      const { data: { session: staffSession } } = await supabase.auth.getSession();
       const res = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/portal-auth`,
         {
@@ -126,6 +127,7 @@ const ClientDetail = () => {
           headers: {
             "Content-Type": "application/json",
             apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            ...(staffSession?.access_token ? { Authorization: `Bearer ${staffSession.access_token}` } : {}),
           },
           body: JSON.stringify({ action: "send-magic-link", email: client.email }),
         }

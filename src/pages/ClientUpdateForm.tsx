@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -98,6 +100,7 @@ const ClientUpdateForm = () => {
   const { token } = useParams<{ token: string }>();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.clientUpdate);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [formData, setFormData] = useState<ClientInfo>({});
@@ -146,6 +149,7 @@ const ClientUpdateForm = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captcha.token) { setError(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmitting(true);
     try {
       const res = await fetch(
@@ -161,6 +165,7 @@ const ClientUpdateForm = () => {
             token,
             updates: formData,
             companions: hasCompanions ? companions : [],
+            turnstile_token: captcha.token,
           }),
         }
       );
@@ -172,6 +177,7 @@ const ClientUpdateForm = () => {
     } catch (err: any) {
       setError(err.message);
     } finally {
+      captcha.reset();
       setSubmitting(false);
     }
   };
@@ -468,9 +474,10 @@ const ClientUpdateForm = () => {
           </CardContent>
         </Card>
 
+        {captcha.widget}
         <Button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || !captcha.token}
           className="w-full text-white font-semibold py-6"
           style={{ backgroundColor: branding.primary_color }}
         >

@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
+import { verify_turnstile } from "../_shared/turnstile.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -84,6 +85,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === "book") {
+      const blocked = await verify_turnstile(req, body, "book_meeting", corsHeaders);
+      if (blocked) return blocked;
       const startsAt = body?.starts_at;
       const endsAt = body?.ends_at;
       const name = String(body?.contact_name ?? "").trim();

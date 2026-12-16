@@ -13,6 +13,8 @@ import { z } from "zod";
 import { Mail, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import crestwellLogo from "@/assets/CTN-Banner_logo.png";
 import { devLog, devError } from "@/lib/logger";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_FAILED_MESSAGE, TURNSTILE_REQUIRED_MESSAGE, isCaptchaError } from "@/lib/turnstile";
 
 const emailSchema = z.string().email("Please enter a valid email address");
 const passwordSchema = z.string().min(8, "Password must be at least 8 characters");
@@ -36,6 +38,9 @@ const Auth = () => {
   const [otpCode, setOtpCode] = useState("");
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [storedInvitationToken, setStoredInvitationToken] = useState<string | null>(null);
+  const signInCaptcha = useTurnstile(TURNSTILE_ACTIONS.signIn);
+  const codeCaptcha = useTurnstile(TURNSTILE_ACTIONS.signUpCode);
+  const signUpCaptcha = useTurnstile(TURNSTILE_ACTIONS.signUp);
   const inviteToken = searchParams.get("invite");
   const switchAccount = searchParams.get("switch");
   // Preserve an intended same-origin destination (e.g. the OAuth consent URL)
@@ -316,16 +321,23 @@ const Auth = () => {
 
   const handleEmailSignIn = async () => {
     if (!validateForm()) return;
+    if (!signInCaptcha.token) {
+      toast.error(TURNSTILE_REQUIRED_MESSAGE);
+      return;
+    }
 
     setIsSigningIn(true);
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: email.toLowerCase().trim(),
         password,
+        options: { captchaToken: signInCaptcha.token },
       });
 
       if (error) {
-        if (error.message.includes("Invalid login credentials")) {
+        if (isCaptchaError(error.message)) {
+          toast.error(TURNSTILE_FAILED_MESSAGE);
+        } else if (error.message.includes("Invalid login credentials")) {
           toast.error("Invalid email or password. Please try again.");
         } else {
           toast.error(error.message);
@@ -335,6 +347,7 @@ const Auth = () => {
       toast.error("An unexpected error occurred");
       console.error("Sign in error:", error);
     } finally {
+      signInCaptcha.reset();
       setIsSigningIn(false);
     }
   };
@@ -346,17 +359,24 @@ const Auth = () => {
       setEmailError(emailResult.error.errors[0].message);
       return;
     }
+    if (!codeCaptcha.token) {
+      toast.error(TURNSTILE_REQUIRED_MESSAGE);
+      return;
+    }
 
     setIsSendingOtp(true);
     try {
       const emailLower = email.toLowerCase().trim();
 
       const response = await supabase.functions.invoke("send-signup-otp", {
-        body: { email: emailLower },
+        body: { email: emailLower, turnstile_token: codeCaptcha.token },
       });
 
       if (response.error) {
-        const errorMsg = response.error.message || "Failed to send verification code";
+        const details = await (response.error as { context?: Response }).context?.json?.().catch(() => null);
+        const errorMsg = details?.code === "turnstile_failed"
+          ? TURNSTILE_FAILED_MESSAGE
+          : details?.error || response.error.message || "Failed to send verification code";
         toast.error(errorMsg);
         return;
       }
@@ -375,6 +395,7 @@ const Auth = () => {
       toast.error("An unexpected error occurred");
       console.error("Send OTP error:", error);
     } finally {
+      codeCaptcha.reset();
       setIsSendingOtp(false);
     }
   };
@@ -441,6 +462,11 @@ const Auth = () => {
         setIsSigningIn(false);
         return;
       }
+      if (!signUpCaptcha.token) {
+        toast.error(TURNSTILE_REQUIRED_MESSAGE);
+        setIsSigningIn(false);
+        return;
+      }
 
       // Create the account - auto-confirm is enabled so no email verification needed
       const redirectUrl = `${window.location.origin}/auth?invite=${storedInvitationToken}`;
@@ -449,11 +475,14 @@ const Auth = () => {
         password,
         options: {
           emailRedirectTo: redirectUrl,
+          captchaToken: signUpCaptcha.token,
         },
       });
 
       if (error) {
-        if (error.message.includes("already registered")) {
+        if (isCaptchaError(error.message)) {
+          toast.error(TURNSTILE_FAILED_MESSAGE);
+        } else if (error.message.includes("already registered")) {
           toast.error("This email is already registered. Please sign in instead.");
           setEmailMode("signin");
           setSignupStep("email");
@@ -467,6 +496,7 @@ const Auth = () => {
       toast.error("An unexpected error occurred");
       console.error("Sign up error:", error);
     } finally {
+      signUpCaptcha.reset();
       setIsSigningIn(false);
     }
   };
@@ -697,11 +727,12 @@ const Auth = () => {
                         )}
                       </div>
 
+                      {signInCaptcha.widget}
                       <Button
                         size="lg"
                         className="w-full h-12"
                         onClick={handleEmailSignIn}
-                        disabled={isSigningIn}
+                        disabled={isSigningIn || !signInCaptcha.token}
                       >
                         {isSigningIn ? "Signing in..." : "Sign In"}
                       </Button>
@@ -709,14 +740,17 @@ const Auth = () => {
                   )}
 
                   {emailMode === "signup" && (
-                    <Button
-                      size="lg"
-                      className="w-full h-12"
-                      onClick={handleSendOtp}
-                      disabled={isSendingOtp}
-                    >
-                      {isSendingOtp ? "Sending verification code..." : "Send Verification Code"}
-                    </Button>
+                    <>
+                      {codeCaptcha.widget}
+                      <Button
+                        size="lg"
+                        className="w-full h-12"
+                        onClick={handleSendOtp}
+                        disabled={isSendingOtp || !codeCaptcha.token}
+                      >
+                        {isSendingOtp ? "Sending verification code..." : "Send Verification Code"}
+                      </Button>
+                    </>
                   )}
                 </>
               )}
@@ -757,6 +791,9 @@ const Auth = () => {
                     {isSigningIn ? "Verifying..." : "Verify Code"}
                   </Button>
 
+                  {/* Resending the code needs its own fresh security check */}
+                  {codeCaptcha.widget}
+
                   <div className="flex items-center justify-between">
                     <button
                       type="button"
@@ -774,7 +811,7 @@ const Auth = () => {
                         setOtpCode("");
                         handleSendOtp();
                       }}
-                      disabled={isSendingOtp}
+                      disabled={isSendingOtp || !codeCaptcha.token}
                       className="text-sm text-primary hover:text-primary/80 disabled:opacity-50"
                     >
                       {isSendingOtp ? "Sending..." : "Resend Code"}
@@ -835,11 +872,12 @@ const Auth = () => {
                     />
                   </div>
 
+                  {signUpCaptcha.widget}
                   <Button
                     size="lg"
                     className="w-full h-12"
                     onClick={handleEmailSignUp}
-                    disabled={isSigningIn}
+                    disabled={isSigningIn || !signUpCaptcha.token}
                   >
                     {isSigningIn ? "Creating account..." : "Create Account"}
                   </Button>

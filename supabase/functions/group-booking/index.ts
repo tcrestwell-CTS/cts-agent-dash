@@ -23,6 +23,7 @@ import { resolveAgentBranding } from '../_shared/agent-branding.ts';
 import { sendGroupEventEmails } from '../_shared/group-emails.ts';
 import { escapeHtml } from '../_shared/rentalEmail.ts';
 import { checkRateLimit, getClientIP, rateLimitResponse } from '../_shared/rate-limiter.ts';
+import { verify_turnstile } from "../_shared/turnstile.ts";
 import { buildPaymentSchedule, type PaymentPreference } from '../_shared/group-payment-schedule.ts';
 import { quoteBooking, roomFitsOption, type AddonPricing, type CabinOptionPricing, type RoomInput } from '../_shared/group-pricing.ts';
 
@@ -165,6 +166,10 @@ Deno.serve(async (req) => {
   const ip = getClientIP(req);
   const rl = checkRateLimit(`group-booking:${ip}`, 5, 60);
   if (rl) return rateLimitResponse(rl.retryAfter, corsHeaders);
+
+  // Bot check before any reservation or payment record is created.
+  const blocked = await verify_turnstile(req, body, 'group_booking', corsHeaders);
+  if (blocked) return blocked;
 
   const contact = body.contact ?? {};
   const first_name = String(contact.first_name ?? '').trim();

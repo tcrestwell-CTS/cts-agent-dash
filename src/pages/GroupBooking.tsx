@@ -23,6 +23,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Minus, Plus, Check, ChevronLeft, ChevronRight, Accessibility, Loader2, Info, Tag, ShieldCheck } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 import { parseLocalDate } from "@/lib/utils";
 import { track, trackPageView, trackRegistrationOnce, trackSuccessfulPayment } from "@/lib/analytics";
 import { STRIPE_PUBLISHABLE_KEY } from "@/lib/stripePublishableKey";
@@ -147,6 +149,7 @@ export default function GroupBooking() {
   const [terms, setTerms] = useState(false);
   const [booking, setBooking] = useState<{ clientSecret: string; deposit_cents: number; booking_ref: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.groupBooking);
   const [payPref, setPayPref] = useState<PaymentPreference>("monthly");
   const [reservation, setReservation] = useState<{ booking_ref: string; authorization_url: string; schedule: ScheduledPayment[]; payment_preference: PaymentPreference } | null>(null);
   const [inclusionsOpen, setInclusionsOpen] = useState(false);
@@ -214,6 +217,7 @@ export default function GroupBooking() {
 
   const submitBooking = async () => {
     if (!cfg || !token) return;
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmitting(true);
     try {
       const res = await fetch(FN_BASE, {
@@ -223,6 +227,7 @@ export default function GroupBooking() {
           action: "book", token, rooms,
           addons: Object.entries(addonSel).map(([addon_id, quantity]) => ({ addon_id, quantity })),
           promo_code: promo || null, contact, terms_accepted: terms, payment_preference: payPref,
+          turnstile_token: captcha.token,
         }),
       });
       const data = await res.json();
@@ -243,6 +248,7 @@ export default function GroupBooking() {
     } catch (e: any) {
       toast.error(e.message);
     } finally {
+      captcha.reset();
       setSubmitting(false);
     }
   };
@@ -596,9 +602,10 @@ export default function GroupBooking() {
                 <label className="flex items-start gap-3 text-sm"><Checkbox checked={terms} onCheckedChange={(v) => setTerms(!!v)} className="mt-0.5" /><span>I agree to the booking terms{trip.group_terms ? "" : " and the supplier's cancellation policy"}.</span></label>
                 {trip.group_terms && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer text-primary">Read the booking terms</summary><p className="whitespace-pre-wrap mt-2">{trip.group_terms}</p></details>}
               </div>
+              {captcha.widget}
               <div className="flex justify-between pt-2">
                 <Button variant="ghost" onClick={() => setStep(3)}><ChevronLeft className="h-4 w-4 mr-1" /> Back</Button>
-                <Button size="lg" disabled={!guestsValid || !contactValid || !terms || submitting} onClick={submitBooking}>
+                <Button size="lg" disabled={!guestsValid || !contactValid || !terms || submitting || !captcha.token} onClick={submitBooking}>
                   {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}{ccFlow ? "Submit Reservation" : "Continue to Payment"} <ChevronRight className="h-4 w-4 ml-1" />
                 </Button>
               </div>

@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { CalendarCheck, CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 import { generateSlots, type Slot, type Window, type Busy } from "@/lib/scheduling";
 
 interface AgentInfo {
@@ -43,6 +45,7 @@ export default function BookMeeting() {
   const [busy, setBusy] = useState<Busy[]>([]);
   const [selected, setSelected] = useState<Slot | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.bookMeeting);
   const [confirmed, setConfirmed] = useState<Slot | null>(null);
 
   const [name, setName] = useState("");
@@ -99,6 +102,7 @@ export default function BookMeeting() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected) return;
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmitting(true);
     try {
       await callBooking({
@@ -111,11 +115,13 @@ export default function BookMeeting() {
         contact_phone: phone || null,
         topic: topic || null,
         notes: notes || null,
+        turnstile_token: captcha.token,
       });
       setConfirmed(selected);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not book that time");
     } finally {
+      captcha.reset();
       setSubmitting(false);
     }
   };
@@ -269,7 +275,8 @@ export default function BookMeeting() {
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
-              <Button type="submit" disabled={submitting}>
+              {captcha.widget}
+              <Button type="submit" disabled={submitting || !captcha.token}>
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Confirm booking
               </Button>

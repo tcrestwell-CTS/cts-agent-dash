@@ -14,6 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 
 interface SharedTripBudgetConfirmationProps {
   budgetRange: string | null;
@@ -39,6 +41,7 @@ export default function SharedTripBudgetConfirmation({
   const [signature, setSignature] = useState("");
   const [budgetAccepted, setBudgetAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.budgetResponse);
   const [changeMessage, setChangeMessage] = useState("");
   const [isConfirmed, setIsConfirmed] = useState(confirmed);
   const [isChangeRequested, setIsChangeRequested] = useState(changeRequested);
@@ -47,6 +50,7 @@ export default function SharedTripBudgetConfirmation({
 
   const handleConfirmBudget = async () => {
     if (!shareToken) return;
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
 
     setSubmitting(true);
     try {
@@ -71,6 +75,7 @@ export default function SharedTripBudgetConfirmation({
             signature: signature.trim(),
             ip_address: ipAddress,
             user_agent: navigator.userAgent,
+            turnstile_token: captcha.token,
           }),
         }
       );
@@ -86,12 +91,14 @@ export default function SharedTripBudgetConfirmation({
     } catch {
       toast.error("Something went wrong. Please try again.");
     } finally {
+      captcha.reset();
       setSubmitting(false);
     }
   };
 
   const handleRequestChange = async () => {
     if (!shareToken || !changeMessage.trim()) return;
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
 
     setSubmitting(true);
     try {
@@ -105,6 +112,7 @@ export default function SharedTripBudgetConfirmation({
             token: shareToken,
             action: "request_budget_change",
             message: changeMessage.trim(),
+            turnstile_token: captcha.token,
           }),
         }
       );
@@ -121,6 +129,7 @@ export default function SharedTripBudgetConfirmation({
     } catch {
       toast.error("Something went wrong. Please try again.");
     } finally {
+      captcha.reset();
       setSubmitting(false);
     }
   };
@@ -235,10 +244,11 @@ export default function SharedTripBudgetConfirmation({
               />
             </div>
 
+            {showConfirmDialog && captcha.widget}
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>Cancel</Button>
               <Button
-                disabled={!allReady || submitting}
+                disabled={!allReady || submitting || !captcha.token}
                 className="text-white"
                 style={{ backgroundColor: primaryColor }}
                 onClick={handleConfirmBudget}
@@ -273,11 +283,12 @@ export default function SharedTripBudgetConfirmation({
             onChange={(e) => setChangeMessage(e.target.value)}
             rows={4}
           />
+          {showChangeDialog && captcha.widget}
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowChangeDialog(false)}>Cancel</Button>
             <Button
               onClick={handleRequestChange}
-              disabled={submitting || !changeMessage.trim()}
+              disabled={submitting || !changeMessage.trim() || !captcha.token}
             >
               {submitting && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
               Send Request

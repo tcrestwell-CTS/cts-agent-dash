@@ -17,6 +17,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 import { EventRsvpForm } from "@/components/group/EventRsvp";
 import {
   MapPin,
@@ -232,6 +234,7 @@ export default function GroupLanding() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.groupSignup);
   const [submitted, setSubmitted] = useState(false);
   const [payUrl, setPayUrl] = useState<string | null>(null);
   const [reservationUrl, setReservationUrl] = useState<string | null>(null);
@@ -304,6 +307,7 @@ export default function GroupLanding() {
       toast.error(`${chosen.category_name} requires 2 travelers (double occupancy).`);
       return;
     }
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmitting(true);
     try {
       const res = await fetch(
@@ -317,6 +321,7 @@ export default function GroupLanding() {
           body: JSON.stringify({
             token,
             ...form,
+            turnstile_token: captcha.token,
           }),
         }
 
@@ -337,6 +342,7 @@ export default function GroupLanding() {
     } catch {
       toast.error("Something went wrong. Please try again.");
     } finally {
+      captcha.reset();
       setSubmitting(false);
     }
   };
@@ -1447,9 +1453,10 @@ export default function GroupLanding() {
                     />
                   </div>
 
+                  {captcha.widget}
                   <Button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !captcha.token}
                     className="w-full text-base py-5 rounded-xl font-semibold"
                     style={{
                       backgroundColor: primaryColor,

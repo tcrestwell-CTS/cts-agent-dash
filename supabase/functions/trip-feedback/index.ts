@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { verify_turnstile } from "../_shared/turnstile.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -37,6 +38,8 @@ serve(async (req: Request) => {
 
     if (req.method === "POST") {
       payload = await req.json().catch(() => ({}));
+      const blocked = await verify_turnstile(req, payload, "trip_feedback", corsHeaders);
+      if (blocked) return blocked;
       token = (payload.token as string) || token;
     }
 

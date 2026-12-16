@@ -10,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
+import { useTurnstile } from "@/hooks/useTurnstile";
+import { TURNSTILE_ACTIONS, TURNSTILE_REQUIRED_MESSAGE } from "@/lib/turnstile";
 import { STOREFRONT_STOCK_IMAGES } from "@/lib/storefrontStockImages";
 
 interface Storefront {
@@ -55,6 +57,7 @@ const AgentStorefront = () => {
   const [agent, setAgent] = useState<Storefront | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const captcha = useTurnstile(TURNSTILE_ACTIONS.storefrontInquiry);
   const [submitted, setSubmitted] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
 
@@ -118,10 +121,12 @@ const AgentStorefront = () => {
       toast.error("Please add your name and email");
       return;
     }
+    if (!captcha.token) { toast.error(TURNSTILE_REQUIRED_MESSAGE); return; }
     setSubmitting(true);
     const { data, error } = await supabase.functions.invoke("receive-storefront-lead", {
-      body: { ...form, storefront_slug: agent.storefront_slug },
+      body: { ...form, storefront_slug: agent.storefront_slug, turnstile_token: captcha.token },
     });
+    captcha.reset();
     setSubmitting(false);
     if (error || !data?.received) {
       console.error("Trip request failed:", error || data?.error);
@@ -341,7 +346,8 @@ const AgentStorefront = () => {
                       placeholder="Occasion, budget range, must-haves..."
                     />
                   </div>
-                  <Button type="submit" disabled={submitting} className="w-full">
+                  {captcha.widget}
+                  <Button type="submit" disabled={submitting || !captcha.token} className="w-full">
                     {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                     Send my trip request
                   </Button>

@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
+import { verify_turnstile } from "../_shared/turnstile.ts";
 import { resolveAgentBranding } from "../_shared/agent-branding.ts";
 import { sendGroupEventEmails } from "../_shared/group-emails.ts";
 import { escapeHtml } from "../_shared/rentalEmail.ts";
@@ -462,6 +463,13 @@ Deno.serve(async (req) => {
     // POST: Handle a new signup
     if (req.method === "POST") {
       const body = await req.json();
+      const turnstileAction = body?.action === "submit_resort_selection"
+        ? "group_resort_selection"
+        : body?.action === "submit_proposal_selection"
+          ? "group_proposal_selection"
+          : "group_signup";
+      const blocked = await verify_turnstile(req, body, turnstileAction, corsHeaders);
+      if (blocked) return blocked;
       const { token: signupToken, action, first_name, last_name, email, phone, number_of_travelers, notes, selected_cabin_option_id, companion_first_name, companion_last_name, companion_email, companion_phone, departure_state, departure_city, add_prestay_hotel, prestay_room_label } = body;
 
       const travelNoteParts: string[] = [];

@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
+import { verify_turnstile } from "../_shared/turnstile.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -16,6 +17,8 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
+    const blocked = await verify_turnstile(req, body, "storefront_inquiry", corsHeaders);
+    if (blocked) return blocked;
     const slug = text(body.storefront_slug, 120).toLowerCase();
     const firstName = text(body.first_name, 100);
     const lastName = text(body.last_name, 100);
