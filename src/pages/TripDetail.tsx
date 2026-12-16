@@ -49,6 +49,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { StatusPill } from "@/components/patterns/StatusPill";
+import { CCAuthorizationsOnFile } from "@/components/trips/CCAuthorizationsOnFile";
 import { TripPayments } from "@/components/trips/TripPayments";
 import { TripBookings } from "@/components/trips/TripBookings";
 import { TripCoverImage } from "@/components/trips/TripCoverImage";
@@ -822,6 +823,13 @@ const TripDetail = () => {
                   <h2 className="text-lg font-semibold text-foreground">Payment Plan</h2>
                   <p className="text-sm text-muted-foreground">Set the deposit and payment schedule your client will follow.</p>
                 </div>
+                <CCAuthorizationsOnFile
+                  bookingIds={bookings.map((b: any) => b.id).filter(Boolean)}
+                  clientId={trip.client_id}
+                  clientName={trip.clients?.name}
+                  tripTotal={trip.total_gross_sales}
+                  tripName={trip.trip_name}
+                />
                 <TripSettingsSidebar
                   tripId={trip.id}
                   settings={tripSettings}

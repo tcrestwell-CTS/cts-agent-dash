@@ -14,6 +14,7 @@ import { AddPaymentDialog } from "./AddPaymentDialog";
 import { SplitPaymentDialog } from "./SplitPaymentDialog";
 import { useTripPayerShares } from "@/hooks/useBookingPayerShares";
 import { CCAuthorizationDialog } from "@/components/bookings/CCAuthorizationDialog";
+import { CCAuthorizationsOnFile } from "./CCAuthorizationsOnFile";
 
 import { SendFinancingLinkDialog } from "@/components/financing/SendFinancingLinkDialog";
 import { AffirmVirtualCardButton } from "./AffirmVirtualCardButton";
@@ -612,6 +613,14 @@ export function TripPayments({
             </div>
           </CardHeader>
           <CardContent>
+            <div className="mb-4 empty:hidden">
+              <CCAuthorizationsOnFile
+                bookingIds={bookings.map((b) => b.id).filter(Boolean)}
+                tripTotal={tripTotal}
+                onOpen={() => setCcAuthDialogOpen(true)}
+                refreshKey={ccAuthDialogOpen}
+              />
+            </div>
             {expectedPayments.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <Receipt className="h-10 w-10 mx-auto mb-3 opacity-50" />
