@@ -89,6 +89,8 @@ export function LivePaymentActivity() {
         .select(
           "id, customer_name, customer_email, trip_name, booking_ref, amount_cents, status, payment_method, payment_type, trip_id, updated_at, created_at"
         )
+        // Cleared/abandoned checkouts are housekeeping, not payment activity.
+        .not("status", "in", "(cancelled,canceled)")
         .order("updated_at", { ascending: false })
         .limit(15);
       if (error) throw error;
@@ -172,7 +174,7 @@ export function LivePaymentActivity() {
               toast.success(`Payment received: ${formatCurrency(amount)}`, {
                 description: `${who} — ${next.trip_name || next.booking_ref || "checkout"}`,
               });
-            } else if (status === "failed") {
+            } else if (String(next.status || "").toLowerCase() === "failed") {
               toast.error(`Payment failed: ${formatCurrency(amount)}`, { description: who });
             }
           }
