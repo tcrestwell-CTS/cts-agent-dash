@@ -5,6 +5,7 @@ import { resolveAgentBranding } from "../_shared/agent-branding.ts";
 import { sendGroupEventEmails } from "../_shared/group-emails.ts";
 import { escapeHtml } from "../_shared/rentalEmail.ts";
 import { buildResortBooking, buildResortPaymentSchedule } from "./resort-booking.ts";
+import { buildPublicPayUrl } from "../_shared/public-pay-link.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,8 +14,6 @@ const corsHeaders = {
 };
 
 const APP_URL = "https://app.crestwelltravels.com";
-const SITE_URL = APP_URL;
-const PAY_PATH = "/pay";
 const HAWAII_PROPOSAL_TYPE = "hawaii_2027";
 const HAWAII_CONFIRMATION_ITEMS = [
   "Hotel taxes and other property charges",
@@ -51,10 +50,6 @@ function generateToken(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function encodePayload(payload: Record<string, string>): string {
-  return encodeURIComponent(btoa(JSON.stringify(payload)));
 }
 
 function subTrip_name(parentName: string, clientName: string): string {
@@ -325,12 +320,14 @@ Deno.serve(async (req) => {
         }
 
         if (linkToken) {
-          payUrl = `${appOrigin(req)}${PAY_PATH}?d=${encodePayload({
-            token: linkToken,
-            ref,
-            name: clientName,
-            email: clientEmail,
-          })}`;
+          payUrl = buildPublicPayUrl({
+            client_name: clientName,
+            client_email: clientEmail,
+            booking_ref: ref,
+            trip_name: subTrip.trip_name,
+            trip_payment_id: depositPayment.id,
+            amount: Number(depositPayment.amount || 0),
+          });
         }
       }
 
@@ -1178,12 +1175,14 @@ Deno.serve(async (req) => {
           if (linkErr) {
             console.error("Failed to mint pay link:", linkErr);
           } else {
-            payUrl = `${appOrigin(req)}${PAY_PATH}?d=${encodePayload({
-              token: tk,
-              ref,
-              name: clientName,
-              email: email.toLowerCase().trim(),
-            })}`;
+            payUrl = buildPublicPayUrl({
+              client_name: clientName,
+              client_email: email.toLowerCase().trim(),
+              booking_ref: ref,
+              trip_name: subTrip_name(parentTrip.trip_name, clientName),
+              trip_payment_id: depositPayment.id,
+              amount: depositAmount,
+            });
           }
         }
       }

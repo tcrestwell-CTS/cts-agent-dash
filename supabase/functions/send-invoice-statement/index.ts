@@ -3,6 +3,7 @@ import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { resolveBrandRow } from "../_shared/agent-branding.ts";
 import { requireInternalOrAdmin } from "../_shared/internal-auth.ts";
+import { buildPublicPayUrl, PAY_PATH, SITE_URL } from "../_shared/public-pay-link.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,19 +11,10 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-agent-secret",
 };
 
-const SITE_URL = "https://crestwellgetaways.com";
-const PAY_PATH = "/payment";
 const GENERIC_PAY_URL = `${SITE_URL}${PAY_PATH}`;
 
 function generateToken(): string {
   return crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-}
-
-function encodePayload(payload: Record<string, string>): string {
-  return btoa(JSON.stringify(payload))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 }
 
 interface ReqBody {
@@ -394,14 +386,13 @@ const handler = async (req: Request): Promise<Response> => {
             active: true,
           });
           if (!linkErr) {
-            const payload: Record<string, string> = {
-              token,
-              ref: invoiceNumber,
-              invoice: invoiceNumber,
-              name: client.name,
-              email: recipient,
-            };
-            payUrl = `${SITE_URL}${PAY_PATH}?d=${encodePayload(payload)}`;
+            payUrl = buildPublicPayUrl({
+              client_name: client.name,
+              client_email: recipient,
+              booking_ref: invoiceNumber,
+              trip_name: trip.trip_name,
+              amount: Number(inv.balance || 0),
+            });
           } else {
             console.error("secure_link insert failed:", linkErr);
           }

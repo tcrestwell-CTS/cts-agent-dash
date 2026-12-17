@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { getRequestUser, hasAnyRole, isInternalCaller } from '../_shared/internal-auth.ts';
 import { escapeHtml } from '../_shared/email-content.ts';
+import { buildPublicPayUrl, SITE_URL } from '../_shared/public-pay-link.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -8,7 +9,6 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const SITE_URL = 'https://crestwellgetaways.com';
 const FROM_EMAIL = 'notify@crestwellgetaways.com';
 const FROM_NAME = 'Crestwell Travel Services';
 
@@ -103,22 +103,30 @@ Deno.serve(async (req) => {
 
     if (dbError) throw new Error(dbError.message);
 
-    const pageUrl = isFinancing ? '/financing' : '/payment';
-    // Encode all params into a single base64 payload to prevent browsers/email clients
-    // from stripping or truncating long query parameters (especially the token)
-    const payload: Record<string, string> = { token };
-    if (booking_ref) payload.ref = booking_ref;
-    if (invoice_number) payload.invoice = invoice_number;
-    if (client_name) payload.name = client_name;
-    if (client_email) payload.email = client_email;
-    if (client_address?.line1) payload.address = client_address.line1;
-    if (client_address?.city) payload.city = client_address.city;
-    if (client_address?.state) payload.state = client_address.state;
-    if (client_address?.zipCode) payload.zip = client_address.zipCode;
-    if (client_address?.country) payload.country = client_address.country;
-    // Use URL-safe base64 encoding of JSON payload as a single 'd' query param
-    const encoded = btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    const secureUrl = `${SITE_URL}${pageUrl}?d=${encoded}`;
+    let secureUrl: string;
+    if (isFinancing) {
+      // Financing applications still use their existing secure-link token and fields.
+      const payload: Record<string, string> = { token };
+      if (booking_ref) payload.ref = booking_ref;
+      if (invoice_number) payload.invoice = invoice_number;
+      if (client_name) payload.name = client_name;
+      if (client_email) payload.email = client_email;
+      if (client_address?.line1) payload.address = client_address.line1;
+      if (client_address?.city) payload.city = client_address.city;
+      if (client_address?.state) payload.state = client_address.state;
+      if (client_address?.zipCode) payload.zip = client_address.zipCode;
+      if (client_address?.country) payload.country = client_address.country;
+      const encoded = btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      secureUrl = `${SITE_URL}/financing?d=${encoded}`;
+    } else {
+      secureUrl = buildPublicPayUrl({
+        client_name,
+        client_email,
+        booking_ref: booking_ref || invoice_number || '',
+        trip_name,
+        amount: numericAmount ?? 0,
+      });
+    }
 
     const isPayment = !isFinancing;
     const pageLabel = isPayment ? 'Secure Payment' : 'Financing Application';

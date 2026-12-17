@@ -3,6 +3,7 @@ import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { resolveBrandRow } from "../_shared/agent-branding.ts";
 import { escapeHtml, plainTextToHtml, safeHttpsUrl } from "../_shared/email-content.ts";
+import { buildPublicPayUrl, PAY_PATH, SITE_URL } from "../_shared/public-pay-link.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,18 +11,8 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const SITE_URL = "https://crestwellgetaways.com";
-const PAY_PATH = "/payment";
-
 function generateToken(): string {
   return crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-}
-
-function encodePayload(payload: Record<string, string>): string {
-  return btoa(JSON.stringify(payload))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 }
 
 const fmt = (n: number) =>
@@ -210,15 +201,6 @@ serve(async (req) => {
       const tk = generateToken();
       const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const ref = `TP-${tp.id.slice(0, 8).toUpperCase()}`;
-      // If this agent has an enabled storefront, send them to their own
-      // branded pay page instead of the generic crestwellgetaways.com one
-      // — same underlying token/validation, just a different front door.
-      const { data: agentProfile } = await supabase
-        .from("profiles")
-        .select("storefront_slug, storefront_enabled")
-        .eq("user_id", tp.user_id || userId)
-        .single();
-
       const { error: linkErr } = await supabase.from("secure_links").insert({
         token: tk,
         link_type: "payment",
@@ -236,13 +218,14 @@ serve(async (req) => {
       });
       if (!linkErr) {
         secureLinkMinted = true;
-        const useAgentBranded = agentProfile?.storefront_enabled && agentProfile?.storefront_slug;
-        const base = useAgentBranded
-          ? `https://${agentProfile.storefront_slug}.crestwelltravels.com/pay`
-          : `${SITE_URL}${PAY_PATH}`;
-        payUrl = `${base}?d=${encodePayload({
-          token: tk, ref, name: client.name, email: client.email,
-        })}`;
+        payUrl = buildPublicPayUrl({
+          client_name: client?.name || "",
+          client_email: client?.email || "",
+          booking_ref: ref,
+          trip_name: trip.trip_name,
+          trip_payment_id: tp.id,
+          amount,
+        });
       }
     } catch (e) {
       console.error("secure_link mint failed:", e);

@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { buildPublicPayUrl, PAY_PATH, SITE_URL } from "../_shared/public-pay-link.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -8,15 +9,8 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-agent-secret",
 };
 
-const SITE_URL = "https://crestwellgetaways.com";
-const PAY_PATH = "/payment";
-
 function generateToken(): string {
   return crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-}
-function encodePayload(payload: Record<string, string>): string {
-  return btoa(JSON.stringify(payload))
-    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n || 0));
@@ -230,9 +224,14 @@ serve(async (req) => {
             expires_at: expiresAt, single_use: false, active: true,
           });
           if (!linkErr) {
-            payUrl = `${SITE_URL}${PAY_PATH}?d=${encodePayload({
-              token: tk, ref, name: client.name, email: client.email,
-            })}`;
+            payUrl = buildPublicPayUrl({
+              client_name: client.name,
+              client_email: client.email,
+              booking_ref: ref,
+              trip_name: trip.trip_name,
+              trip_payment_id: tp.id,
+              amount,
+            });
           }
         } catch (e) { console.error("secure_link mint failed:", e); }
 
