@@ -1,7 +1,10 @@
 import { useState, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Search, LayoutGrid, List } from "lucide-react";
 import { useClientWithBookings } from "@/hooks/useClients";
 import { useIsAdmin } from "@/hooks/useAdmin";
@@ -13,6 +16,8 @@ import { ExportCustomersTripsButton } from "@/components/crm/ExportCustomersTrip
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Panel, PanelBody, EmptyState } from "@/components/patterns/Panel";
+import { useTravelClubMemberships } from "@/hooks/useTravelClubMemberships";
+import { isTravelClubClient } from "@/lib/travelClub";
 
 
 type StatusFilter = "all" | "active" | "lead" | "inactive" | "traveled" | "travelling" | "cancelled";
@@ -29,9 +34,27 @@ const TAB_CONFIG: { value: StatusFilter; label: string }[] = [
 const CRM = () => {
   const { data: clients, isLoading, error } = useClientWithBookings();
   const { data: isAdmin } = useIsAdmin();
+  const {
+    data: travelClubEmails,
+    canView: canViewTravelClub,
+    isLoading: travelClubLoading,
+    error: travelClubError,
+  } = useTravelClubMemberships();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<StatusFilter>("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const travelClubOnly = canViewTravelClub && searchParams.get("travel_club") === "1";
+
+  const clientsWithMembership = useMemo(() => {
+    const memberEmails = travelClubEmails ?? new Set<string>();
+    return (clients || []).map((client) => ({
+      ...client,
+      isTravelClubMember: canViewTravelClub && isTravelClubClient(client.email, memberEmails),
+    }));
+  }, [clients, travelClubEmails, canViewTravelClub]);
+
+  const travelClubCount = clientsWithMembership.filter((client) => client.isTravelClubMember).length;
 
   const statusCounts = useMemo(() => {
     if (!clients) return { all: 0, active: 0, lead: 0, inactive: 0, traveled: 0, travelling: 0, cancelled: 0 };
@@ -52,8 +75,7 @@ const CRM = () => {
   }, [clients]);
 
   const getFilteredClients = (status: StatusFilter) => {
-    if (!clients) return [];
-    return clients.filter((client) => {
+    return clientsWithMembership.filter((client) => {
       const matchesSearch =
         client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         client.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -62,7 +84,8 @@ const CRM = () => {
         client.last_name?.toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesStatus = status === "all" || client.status === status;
-      return matchesSearch && matchesStatus;
+      const matchesTravelClub = !travelClubOnly || client.isTravelClubMember;
+      return matchesSearch && matchesStatus && matchesTravelClub;
     });
   };
 
@@ -140,14 +163,14 @@ const CRM = () => {
   return (
     <DashboardLayout>
       <div className="space-y-[18px]">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-[10.5px] font-semibold uppercase tracking-[.13em] text-muted-foreground">
               Crestwell Travel Services
             </p>
             <h1 className="text-[18px] font-semibold tracking-[-0.025em] text-foreground">Clients</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ExportCustomersTripsButton />
             {isAdmin && <ImportDataDialog />}
             <AddClientDialog />
@@ -156,8 +179,8 @@ const CRM = () => {
 
         {/* Search */}
         <Panel>
-          <PanelBody className="flex items-center justify-between gap-4">
-            <div className="relative max-w-md flex-1">
+          <PanelBody className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+            <div className="relative w-full max-w-md flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search clients..."
@@ -166,23 +189,50 @@ const CRM = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <div className="flex items-center gap-1 rounded-[8px] border border-border p-0.5">
-              <Button
-                variant={viewMode === "grid" ? "secondary" : "ghost"}
-                size="icon"
-                className="h-8 w-8 rounded-[6px]"
-                onClick={() => setViewMode("grid")}
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </Button>
-              <Button
-                variant={viewMode === "list" ? "secondary" : "ghost"}
-                size="icon"
-                className="h-8 w-8 rounded-[6px]"
-                onClick={() => setViewMode("list")}
-              >
-                <List className="h-4 w-4" />
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {canViewTravelClub && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="travel-club-filter"
+                    checked={travelClubOnly}
+                    disabled={travelClubLoading || !!travelClubError}
+                    onCheckedChange={(checked) => {
+                      setSearchParams((previous) => {
+                        const next = new URLSearchParams(previous);
+                        if (checked === true) next.set("travel_club", "1");
+                        else next.delete("travel_club");
+                        return next;
+                      }, { replace: true });
+                    }}
+                  />
+                  <Label htmlFor="travel-club-filter" className="cursor-pointer text-[12.5px] font-medium">
+                    Travel Club only ({travelClubCount})
+                  </Label>
+                  {travelClubError && (
+                    <span className="text-[12px] text-destructive">Membership status unavailable</span>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center gap-1 rounded-[8px] border border-border p-0.5">
+                <Button
+                  variant={viewMode === "grid" ? "secondary" : "ghost"}
+                  size="icon"
+                  className="h-8 w-8 rounded-[6px]"
+                  onClick={() => setViewMode("grid")}
+                  aria-label="Grid view"
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant={viewMode === "list" ? "secondary" : "ghost"}
+                  size="icon"
+                  className="h-8 w-8 rounded-[6px]"
+                  onClick={() => setViewMode("list")}
+                  aria-label="List view"
+                >
+                  <List className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
           </PanelBody>
         </Panel>

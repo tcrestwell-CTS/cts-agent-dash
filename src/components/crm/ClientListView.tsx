@@ -1,11 +1,11 @@
-import { Mail, Phone, MapPin } from "lucide-react";
+import { Mail, Phone, MapPin, Crown } from "lucide-react";
 import { Client } from "@/hooks/useClients";
 import { useNavigate } from "react-router-dom";
 import { Panel } from "@/components/patterns/Panel";
 import { SemanticStatusPill, type SemanticStatus } from "@/components/patterns/StatusPill";
 
 interface ClientListViewProps {
-  clients: (Client & { totalBookings: number; totalSpent: number })[];
+  clients: (Client & { totalBookings: number; totalSpent: number; isTravelClubMember?: boolean })[];
 }
 
 const STATUS_META: Record<string, { status: SemanticStatus; label: string }> = {
@@ -70,7 +70,15 @@ export function ClientListView({ clients }: ClientListViewProps) {
                         <span className="text-[11.5px] font-semibold text-primary">{initials}</span>
                       </div>
                       <div className="min-w-0">
-                        <span className="font-medium text-card-foreground">{displayName}</span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-medium text-card-foreground">{displayName}</span>
+                          {client.isTravelClubMember && (
+                            <span className="inline-flex items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+                              <Crown className="h-3 w-3" aria-hidden="true" />
+                              Travel Club
+                            </span>
+                          )}
+                        </div>
                         <span className="block data-table-secondary md:hidden">
                           {client.email || client.phone || client.location || ""}
                         </span>

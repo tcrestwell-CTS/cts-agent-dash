@@ -2,12 +2,14 @@ import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { Client, NextDeparture } from "@/hooks/useClients";
 import { Panel } from "@/components/patterns/Panel";
+import { Crown } from "lucide-react";
 
 interface ClientCardProps {
   client: Client & {
     totalBookings: number;
     totalSpent: number;
     nextDeparture: NextDeparture;
+    isTravelClubMember?: boolean;
   };
 }
 
@@ -54,13 +56,19 @@ export function ClientCard({ client }: ClientCardProps) {
           <span className="text-[14.5px] font-semibold text-primary">{initials}</span>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-[14.5px] font-semibold text-card-foreground">{displayName}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 break-words text-[14.5px] font-semibold text-card-foreground">{displayName}</p>
             <span
               className={`shrink-0 rounded px-[6px] py-[1px] text-[10px] font-bold tracking-[.04em] ${tier.className}`}
             >
               {tier.label}
             </span>
+            {client.isTravelClubMember && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-warning/15 px-[6px] py-[1px] text-[10px] font-bold tracking-[.04em] text-warning">
+                <Crown className="h-3 w-3" aria-hidden="true" />
+                TRAVEL CLUB
+              </span>
+            )}
           </div>
           <p className="text-[12px] text-muted-foreground">
             {sinceYear ? `Client since ${sinceYear}` : "New client"}
