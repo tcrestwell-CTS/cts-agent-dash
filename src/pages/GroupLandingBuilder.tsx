@@ -1,7 +1,7 @@
 import { EventRsvpList } from "@/components/group/EventRsvp";
 import DOMPurify from "dompurify";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useParams, useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { validateHeroImage } from "@/lib/heroImageQuality";
+import { mergeGroupLandingContent } from "@/lib/groupLandingContent";
 import { UnsplashPicker } from "@/components/trips/UnsplashPicker";
 import type { CelebrationConfig } from "@/components/group/CelebrationSection";
 import {
@@ -252,7 +253,7 @@ const GroupLandingBuilder = () => {
   const handleSave = async () => {
     setSaving(true);
     const overviewHtml = cleanRichText(overviewRef.current?.innerHTML || landingDescription);
-    const content: LandingContent = {
+    const content = mergeGroupLandingContent(trip?.group_landing_content, {
       feature_images: featureImages,
       additional_sections: additionalSections,
       inclusions,
@@ -263,7 +264,7 @@ const GroupLandingBuilder = () => {
       cta_button_label: ctaButtonLabel,
       cta_link: ctaLink,
       celebration,
-    };
+    });
 
     const { error } = await supabase
       .from("trips")
@@ -279,6 +280,7 @@ const GroupLandingBuilder = () => {
       toast.error("Failed to save changes");
     } else {
       setLandingDescription(overviewHtml);
+      setTrip((current: any) => ({ ...current, group_landing_content: content }));
       toast.success("Landing page saved");
     }
     setSaving(false);
@@ -515,6 +517,7 @@ const GroupLandingBuilder = () => {
   const getPublicBaseUrl = () => "https://app.crestwelltravels.com";
 
   const landingUrl = trip?.share_token ? `${getPublicBaseUrl()}/group/${trip.share_token}` : null;
+  const previewPath = trip?.share_token ? `/group/${trip.share_token}` : null;
   const copyUrl = () => {
     if (landingUrl) { navigator.clipboard.writeText(landingUrl); toast.success("Link copied!"); }
   };
@@ -558,9 +561,9 @@ const GroupLandingBuilder = () => {
           </Button>
           {landingUrl && landingEnabled && (
             <Button variant="outline" size="sm" asChild>
-              <a href={landingUrl} target="_blank" rel="noopener noreferrer">
+              <RouterLink to={previewPath!} target="_blank" rel="noopener noreferrer">
                 <Eye className="h-3.5 w-3.5 mr-1.5" /> Preview
-              </a>
+              </RouterLink>
             </Button>
           )}
           <Button onClick={handleSave} disabled={saving} size="sm">
@@ -569,6 +572,15 @@ const GroupLandingBuilder = () => {
           </Button>
         </div>
       </div>
+
+      {trip?.group_landing_content?.proposal_config?.proposal_type === "event_group_v1" && (
+        <Card className="mb-6">
+          <CardContent className="pt-6">
+            <p className="text-sm font-semibold">Wamsley-style event landing page</p>
+            <p className="text-sm text-muted-foreground mt-1">This editor updates the page content. Click Preview to see the package comparison and weekend picker. Saving keeps this layout.</p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* ─── Two-column layout ────────────────────── */}
       <div className="landing-page-editor grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6 items-start">
