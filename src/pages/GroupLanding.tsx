@@ -50,6 +50,7 @@ import { CelebrationSection, type CelebrationConfig } from "@/components/group/C
 import { ItineraryGallery, getItemImages } from "@/components/shared/ItineraryGallery";
 import { HawaiiProposal } from "@/components/group/HawaiiProposal";
 import { ResortGroupProposal } from "@/components/group/ResortGroupProposal";
+import { EventGroupProposal } from "@/components/group/EventGroupProposal";
 import { SafeHtml } from "@/components/ui/rich-text-editor";
 import claireSettleUpQr from "@/assets/claire-settleup-qr.png";
 
@@ -384,6 +385,9 @@ export default function GroupLanding() {
   }
   if ((data.trip.group_landing_content as any)?.proposal_config?.proposal_type === "resort_group_v1" && token) {
     return <ResortGroupProposal token={token} data={data} />;
+  }
+  if ((data.trip.group_landing_content as any)?.proposal_config?.proposal_type === "event_group_v1" && token) {
+    return <EventGroupProposal token={token} data={data} />;
   }
 
   const primaryColor = data.branding?.primary_color || "#1a365d";
