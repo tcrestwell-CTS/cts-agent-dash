@@ -105,15 +105,10 @@ export default function PortalTripDetail() {
       setShowMethodDialog(false);
       notifyAgentPaymentMethod("stripe");
       try {
-        const portalSession = localStorage.getItem("portal_session");
-        const portalToken = portalSession ? JSON.parse(portalSession).token : null;
+        const headers = await getPortalAuthHeaders(session, { includeContentType: true });
         const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-stripe-payment`, {
           method: "POST",
-          headers: {
-            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-            "x-portal-token": portalToken || "",
-            "Content-Type": "application/json",
-          },
+          headers,
           body: JSON.stringify({ paymentId: selectedPayment.id, returnUrl: window.location.origin + `/client/trips/${tripId}`, paymentMethodChoice: "stripe" }),
         });
         const result = await res.json();
@@ -238,12 +233,11 @@ export default function PortalTripDetail() {
     .join(" | ");
 
   const handleChangeRequest = async (message: string) => {
-    const portalSession = localStorage.getItem("portal_session");
-    const portalToken = portalSession ? JSON.parse(portalSession).token : null;
+    const headers = await getPortalAuthHeaders(session, { includeContentType: true });
     const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/portal-data?resource=send_message`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "x-portal-token": portalToken || "", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ message }),
     });
     if (!res.ok) throw new Error("Failed to send");

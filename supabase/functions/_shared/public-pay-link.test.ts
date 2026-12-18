@@ -34,6 +34,18 @@ Deno.test("builds only the public pay URL with the exact payload keys and intege
   });
 });
 
+Deno.test("names with dashes, curly quotes, emoji and other scripts survive a plain atob + JSON.parse reader", () => {
+  const input = {
+    client_name: "Renée O’Brien 李雷 🎉",
+    client_email: "renee@example.com",
+    booking_ref: "TP-1",
+    trip_name: "Wamsley Bridal Party — Katelyn Wamsley",
+    amount: 500,
+  };
+  const payload = decodePayload(buildPublicPayUrl(input));
+  assert.deepEqual(payload, { ...input, amount: 50000 });
+});
+
 Deno.test("omits unavailable optional fields and rounds the amount due to cents", () => {
   const payload = decodePayload(buildPublicPayUrl({
     client_name: "A Client",

@@ -11,7 +11,14 @@ export interface PublicPayLinkInput {
 }
 
 function encodeBase64UrlJson(payload: Record<string, string | number>): string {
-  return btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  // btoa only accepts Latin-1, so names with "—", curly quotes, emoji or other
+  // scripts are written as JSON \uXXXX escapes. Any JSON.parse(atob(d)) reader
+  // (including the public /pay page) decodes them unchanged.
+  const json = JSON.stringify(payload).replace(
+    /[\u0080-\uffff]/g,
+    (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+  return btoa(json).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 export function buildPublicPayUrl(input: PublicPayLinkInput): string {
