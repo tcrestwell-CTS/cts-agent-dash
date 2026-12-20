@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { escapeHtml, safeHttpsUrl, sanitizeEmailHtml } from "../_shared/email-content.ts";
+import { DEFAULT_FROM_EMAIL, isSenderAuthorizationError, resolveEmailSender } from "../_shared/email-sender.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -231,9 +232,7 @@ const handler = async (req: Request): Promise<Response> => {
     const logoUrl = branding?.logo_url || "";
     const phone = branding?.phone || senderProfile?.phone || "";
     const website = branding?.website || "";
-    // Use verified domain for sending emails
-    const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-    const fromName = branding?.from_name || agencyName;
+    const { fromEmail, fromName, replyTo: brandingReplyTo } = resolveEmailSender(branding, agencyName, replyTo);
 
     // Build the client portal URL
     let portalBaseUrl = Deno.env.get("PORTAL_BASE_URL") || "https://app.crestwelltravels.com";
@@ -793,7 +792,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Client replies should land in the advisor's inbox, not the shared alias.
-    const effectiveReplyTo = replyTo || branding?.email_address || undefined;
+    const effectiveReplyTo = brandingReplyTo;
     if (effectiveReplyTo) {
       (emailOptions as Record<string, unknown>).reply_to = effectiveReplyTo;
       (emailOptions as Record<string, unknown>).replyTo = effectiveReplyTo;
@@ -821,6 +820,17 @@ const handler = async (req: Request): Promise<Response> => {
       }
       lastError = result.error.message || "Unknown Resend error";
       console.error(`Resend error (attempt ${attempt}):`, result.error);
+
+      if (isSenderAuthorizationError(result.error)) {
+        const verifiedFrom = `${fromName} <${DEFAULT_FROM_EMAIL}>`;
+        if (emailOptions.from === verifiedFrom) break;
+        console.warn("Sender domain rejected; retrying with the verified agency sender");
+        emailOptions.from = verifiedFrom;
+        const advisorReplyTo = effectiveReplyTo || fromEmail;
+        (emailOptions as Record<string, unknown>).reply_to = advisorReplyTo;
+        (emailOptions as Record<string, unknown>).replyTo = advisorReplyTo;
+        continue;
+      }
     }
 
     const finalStatus = lastError ? "failed" : "sent";

@@ -2,6 +2,7 @@ import { getRequestUser, hasAnyRole, isInternalCaller } from "../_shared/interna
 import { escapeHtml, safeHttpsUrl } from "../_shared/email-content.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { resolveEmailSender } from "../_shared/email-sender.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -81,8 +82,7 @@ serve(async (req: Request) => {
     const logoUrl = escapeHtml(safeHttpsUrl(branding?.logo_url));
     const phone = branding?.phone || "";
     const website = escapeHtml(safeHttpsUrl(branding?.website));
-    const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-    const fromName = branding?.from_name || agencyName;
+    const { fromEmail, fromName, replyTo } = resolveEmailSender(branding, agencyName);
 
     let portalBaseUrl = Deno.env.get("PORTAL_BASE_URL") || "https://app.crestwelltravels.com";
     if (!/^https?:\/\//i.test(portalBaseUrl)) {
@@ -192,6 +192,7 @@ serve(async (req: Request) => {
 
     const { error: sendError } = await resend.emails.send({
       from: `${fromName} <${fromEmail}>`,
+      ...(replyTo ? { reply_to: replyTo } : {}),
       to: [client.email],
       subject: `How was ${tripName}? 🌍 We'd love to hear from you!`,
       html: emailHtml,

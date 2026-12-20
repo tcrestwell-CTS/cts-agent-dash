@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_shared/rate-limiter.ts";
 import { verify_turnstile } from "../_shared/turnstile.ts";
+import { resolveEmailSender } from "../_shared/email-sender.ts";
 
 // ── Allowed origins for CORS ─────────────────────────────────────────────────
 const ALLOWED_ORIGINS = [
@@ -371,8 +372,7 @@ const handler = async (req: Request): Promise<Response> => {
       const agencyName = branding?.agency_name || "Crestwell Travel Services";
       const primaryColor = branding?.primary_color || "#0D7377";
       const logoUrl = branding?.logo_url || "";
-      const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-      const fromName = branding?.from_name || agencyName;
+      const { fromEmail, fromName, replyTo } = resolveEmailSender(branding, agencyName);
 
       // SECURITY FIX: Use server-side allowlist only — never caller-supplied origin
       const portalBaseUrl = getPortalBaseUrl();
@@ -412,6 +412,7 @@ const handler = async (req: Request): Promise<Response> => {
         const resend = new Resend(RESEND_API_KEY);
         await resend.emails.send({
           from: `${fromName} <${fromEmail}>`,
+          ...(replyTo ? { reply_to: replyTo } : {}),
           to: [emailLower],
           subject: `Your ${agencyName} Portal Access Link`,
           html: emailHtml,

@@ -516,7 +516,7 @@ const Branding = () => {
               <CardHeader>
                 <CardTitle>Email Sender Settings</CardTitle>
                 <CardDescription>
-                  Configure the "From" address for outgoing emails (requires verified domain)
+                  Use a Crestwell sender address; your contact email receives client replies
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -530,7 +530,7 @@ const Branding = () => {
                     onChange={(e) => setContactForm({ ...contactForm, from_email: e.target.value })}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Must use your verified domain (e.g., hello@yourdomain.com)
+                    Must end in @crestwellgetaways.com. Personal addresses such as Gmail cannot be used as the sender.
                   </p>
                 </div>
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { isVerifiedSenderEmail } from "@/lib/emailSender";
 
 export interface BrandingSettings {
   id?: string;
@@ -105,6 +106,15 @@ export function useBrandingSettings() {
     setSaving(true);
     try {
       const updatedSettings = { ...settings, ...newSettings };
+
+      if (
+        Object.prototype.hasOwnProperty.call(newSettings, "from_email")
+        && updatedSettings.from_email.trim()
+        && !isVerifiedSenderEmail(updatedSettings.from_email)
+      ) {
+        toast.error("From Email must use @crestwellgetaways.com. Your contact email can remain your reply-to address.");
+        return false;
+      }
 
       const { error } = await supabase
         .from("branding_settings")

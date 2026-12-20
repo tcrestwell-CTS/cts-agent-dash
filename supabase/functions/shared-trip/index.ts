@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { verify_turnstile } from "../_shared/turnstile.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { escapeHtml } from "../_shared/rentalEmail.ts";
+import { resolveEmailSender } from "../_shared/email-sender.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -409,14 +410,13 @@ ${note ? `<p>Client note: ${safeNote}</p>` : ""}
             if (agentEmail) {
               const { data: branding } = await supabase
                 .from("branding_settings")
-                .select("agency_name, primary_color, logo_url, from_email, from_name")
+                .select("agency_name, primary_color, logo_url, from_email, from_name, email_address")
                 .eq("user_id", trip.user_id)
                 .maybeSingle();
 
               const agencyName = branding?.agency_name || "Crestwell Travel Services";
               const primaryColor = branding?.primary_color || "#0D7377";
-              const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-              const fromName = branding?.from_name || agencyName;
+              const { fromEmail, fromName, replyTo } = resolveEmailSender(branding, agencyName);
               let baseUrl = Deno.env.get("PORTAL_BASE_URL") || "https://app.crestwelltravels.com";
               if (!/^https?:\/\//i.test(baseUrl)) baseUrl = `https://${baseUrl}`;
               const dashboardUrl = baseUrl.replace(/\/client.*$/, "").replace(/\/+$/, "");
@@ -438,7 +438,7 @@ ${note ? `<p>Client note: ${safeNote}</p>` : ""}
                   Authorization: `Bearer ${RESEND_API_KEY}`,
                   "Content-Type": "application/json",
                 },
-                body: JSON.stringify({ from: `${fromName} <${fromEmail}>`, to: [agentEmail], subject, html }),
+                body: JSON.stringify({ from: `${fromName} <${fromEmail}>`, ...(replyTo ? { reply_to: replyTo } : {}), to: [agentEmail], subject, html }),
               });
               const resJson = await res.json().catch(() => null);
 

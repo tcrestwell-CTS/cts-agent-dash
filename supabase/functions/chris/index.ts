@@ -9,6 +9,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireInternalOrUser } from '../_shared/internal-auth.ts';
+import { resolveEmailSender } from "../_shared/email-sender.ts";
 
 const SUPA_URL   = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPA_SVC   = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -259,8 +260,12 @@ async function sendNurtureEmail(db: any, nurtureStep: any, trip: any, client: an
 
   const { subject, html } = await claudeNurtureEmail(nurtureStep.step, trip, client, branding);
 
-  const fromEmail = branding?.from_email || 'tim@crestwellgetaways.com';
-  const fromName = branding?.from_name || 'Tim at Crestwell';
+  const { fromEmail, fromName } = resolveEmailSender(
+    branding,
+    'Tim at Crestwell',
+    undefined,
+    'tim@crestwellgetaways.com',
+  );
 
   const emailRes = await fetch('https://api.resend.com/emails', {
     method: 'POST',

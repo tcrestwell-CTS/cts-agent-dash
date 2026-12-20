@@ -5,6 +5,7 @@ import { Resend } from "https://esm.sh/resend@4.0.0";
 import { logPaymentAttempt } from "../_shared/payment-ip-log.ts";
 import { isInternalCaller, getRequestUser, hasAnyRole } from "../_shared/internal-auth.ts";
 import { verifyAffirmVirtualCard } from "../_shared/affirm-vcn.ts";
+import { resolveEmailSender } from "../_shared/email-sender.ts";
 
 /**
  * create-virtual-card
@@ -352,15 +353,14 @@ serve(async (req) => {
         // Get branding for styled email
         const { data: branding } = await supabase
           .from("branding_settings")
-          .select("agency_name, primary_color, logo_url, from_email, from_name")
+          .select("agency_name, primary_color, logo_url, from_email, from_name, email_address")
           .eq("user_id", agentUserId)
           .maybeSingle();
 
         const agencyName = branding?.agency_name || "Crestwell Travel Services";
         const primaryColor = branding?.primary_color || "#0D7377";
         const logoUrl = branding?.logo_url || "";
-        const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-        const fromName = branding?.from_name || agencyName;
+        const { fromEmail, fromName, replyTo } = resolveEmailSender(branding, agencyName);
 
         const logoHtml = logoUrl
           ? `<img src="${logoUrl}" alt="${agencyName}" style="max-height: 50px; margin-bottom: 12px;" />`
@@ -399,6 +399,7 @@ serve(async (req) => {
 
         await resend.emails.send({
           from: `${fromName} <${fromEmail}>`,
+          ...(replyTo ? { reply_to: replyTo } : {}),
           to: [agentEmail],
           subject: `${notificationTitle} — ${clientName} · ${formattedAmount}`,
           html: emailHtml,

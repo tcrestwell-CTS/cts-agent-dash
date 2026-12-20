@@ -3,6 +3,7 @@ import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { logPaymentAttempt } from "../_shared/payment-ip-log.ts";
+import { resolveEmailSender } from "../_shared/email-sender.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,7 +41,7 @@ async function sendReceiptEmail(
 
     const [clientRes, brandingRes] = await Promise.all([
       supabase.from("clients").select("name, email").eq("id", trip.client_id).single(),
-      supabase.from("branding_settings").select("agency_name, primary_color, logo_url, tagline, phone, website, from_email, from_name").eq("user_id", trip.user_id).maybeSingle(),
+      supabase.from("branding_settings").select("agency_name, primary_color, logo_url, tagline, phone, website, from_email, from_name, email_address").eq("user_id", trip.user_id).maybeSingle(),
     ]);
 
     const client = clientRes.data;
@@ -53,8 +54,7 @@ async function sendReceiptEmail(
     const tagline = branding?.tagline || "";
     const phone = branding?.phone || "";
     const website = branding?.website || "";
-    const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-    const fromName = branding?.from_name || agencyName;
+    const { fromEmail, fromName, replyTo } = resolveEmailSender(branding, agencyName);
 
     let portalBaseUrl = Deno.env.get("PORTAL_BASE_URL") || "https://app.crestwelltravels.com";
     if (!/^https?:\/\//i.test(portalBaseUrl)) portalBaseUrl = `https://${portalBaseUrl}`;
@@ -112,6 +112,7 @@ async function sendReceiptEmail(
     const resend = new Resend(RESEND_API_KEY);
     await resend.emails.send({
       from: `${fromName} <${fromEmail}>`,
+      ...(replyTo ? { reply_to: replyTo } : {}),
       to: [client.email],
       subject: `Payment Receipt – ${formattedAmount} for ${trip.trip_name || "Your Trip"}`,
       html: emailHtml,

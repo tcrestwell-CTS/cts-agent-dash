@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { resolveBrandRow } from "../_shared/agent-branding.ts";
+import { resolveEmailSender } from "../_shared/email-sender.ts";
 import { escapeHtml } from "../_shared/rentalEmail.ts";
 
 const corsHeaders = {
@@ -609,8 +610,7 @@ const handler = async (req: Request): Promise<Response> => {
           const agencyName = branding?.agency_name || "Crestwell Travel Services";
           const primaryColor = branding?.primary_color || "#0D7377";
           const logoUrl = branding?.logo_url || "";
-          const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-          const fromName = branding?.from_name || agencyName;
+          const { fromEmail, fromName, replyTo } = resolveEmailSender(branding, agencyName);
           const clientName = clientData?.name || "Your client";
           const itineraryName = itinData?.name || "an itinerary";
           const tripName = tripData?.trip_name || "their trip";
@@ -650,6 +650,7 @@ const handler = async (req: Request): Promise<Response> => {
             const subject = `✅ ${clientName} approved "${itineraryName}" — ${tripName}`;
             const sendRes = await resend.emails.send({
               from: `${fromName} <${fromEmail}>`,
+              ...(replyTo ? { reply_to: replyTo } : {}),
               to: [agentEmail],
               subject,
               html,
@@ -1649,8 +1650,7 @@ const handler = async (req: Request): Promise<Response> => {
           const agencyName = branding?.agency_name || "Crestwell Travel Services";
           const primaryColor = branding?.primary_color || "#0D7377";
           const logoUrl = branding?.logo_url || "";
-          const fromEmail = branding?.from_email || "send@crestwellgetaways.com";
-          const fromName = branding?.from_name || agencyName;
+          const { fromEmail, fromName, replyTo } = resolveEmailSender(branding, agencyName);
 
           let portalBaseUrl = Deno.env.get("PORTAL_BASE_URL") || "https://app.crestwelltravels.com";
           if (!/^https?:\/\//i.test(portalBaseUrl)) portalBaseUrl = `https://${portalBaseUrl}`;
@@ -1695,6 +1695,7 @@ const handler = async (req: Request): Promise<Response> => {
 
             await resend.emails.send({
               from: `${fromName} <${fromEmail}>`,
+              ...(replyTo ? { reply_to: replyTo } : {}),
               to: [agentEmail],
               subject: `💳 ${clientName} chose "${methodLabel}" — ${tripName}`,
               html,

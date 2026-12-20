@@ -1,6 +1,8 @@
 // Resolves the branding that client-facing emails/notifications should carry
 // for a given advisor (assigned agent). Falls back to the agency defaults.
 
+import { resolveEmailSender } from "./email-sender.ts";
+
 export interface AgentBranding {
   userId: string | null;
   agencyName: string;
@@ -52,10 +54,11 @@ export async function resolveAgentBranding(admin: any, userId?: string | null): 
   const agencyName =
     branding?.agency_name || profile?.agency_name || profile?.full_name || DEFAULTS.agencyName;
   const advisorName = profile?.full_name || DEFAULTS.advisorName;
-  const fromEmail = branding?.from_email || DEFAULTS.fromEmail;
-  const fromName = branding?.from_name || agencyName;
-  const replyTo =
-    branding?.email_address || profile?.storefront_email || DEFAULTS.replyTo;
+  const sender = resolveEmailSender({
+    ...branding,
+    email_address: branding?.email_address || profile?.storefront_email,
+  }, agencyName);
+  const replyTo = sender.replyTo || DEFAULTS.replyTo;
 
   return {
     userId: userId ?? null,
@@ -69,9 +72,9 @@ export async function resolveAgentBranding(admin: any, userId?: string | null): 
     avatarUrl: profile?.avatar_url || null,
     website: branding?.website || null,
     tagline: branding?.tagline || null,
-    from: `${fromName} <${fromEmail}>`,
-    fromEmail,
-    fromName,
+    from: `${sender.fromName} <${sender.fromEmail}>`,
+    fromEmail: sender.fromEmail,
+    fromName: sender.fromName,
     replyTo,
   };
 }
