@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin, useIsOfficeAdmin } from "@/hooks/useAdmin";
+import { useTeamProfiles } from "@/hooks/useTeamProfiles";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -399,17 +400,10 @@ function AssignAgentControl({
   const canAssign = !!(isAdmin || isOfficeAdmin);
   const [saving, setSaving] = useState(false);
 
-  const { data: agents = [] } = useQuery({
-    queryKey: ["assignable-agents"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("user_id, full_name")
-        .order("full_name", { ascending: true });
-      if (error) throw error;
-      return (data || []) as { user_id: string; full_name: string | null }[];
-    },
-  });
+  const { data: teamProfiles = [] } = useTeamProfiles();
+  const agents = [...teamProfiles].sort((a, b) =>
+    (a.full_name || "").localeCompare(b.full_name || "")
+  );
 
   const assignee = agents.find((a) => a.user_id === lead.assigned_agent_id);
   const assigneeLabel = assignee?.full_name || (lead.assigned_agent_id ? "Assigned" : "Unassigned");
