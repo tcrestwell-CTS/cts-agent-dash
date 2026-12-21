@@ -595,6 +595,25 @@ export default function GroupLanding() {
               />
             )}
 
+            {isClaireCelebration && (
+              <aside
+                className="rounded-xl border border-gray-200 bg-gray-50 p-5"
+                aria-labelledby="claire-luggage-note"
+              >
+                <div className="flex items-start gap-3">
+                  <Info className="mt-1 h-5 w-5 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
+                  <div>
+                    <h2 id="claire-luggage-note" className="text-xl font-bold text-gray-900">
+                      Embarkation day luggage drop-off
+                    </h2>
+                    <p className="mt-2 text-[15px] leading-relaxed text-gray-600">
+                      The morning of the cruise when you have to check out of your hotel or wherever you're staying, you can drop off your luggage at Virgin Voyager as early as 9 o'clock in the morning.
+                    </p>
+                  </div>
+                </div>
+              </aside>
+            )}
+
             {/* ─── INCLUDED IN YOUR TRIP ────────── */}
             {inclusions.length > 0 && (
               <div className="rounded-xl border border-gray-200 overflow-hidden">
