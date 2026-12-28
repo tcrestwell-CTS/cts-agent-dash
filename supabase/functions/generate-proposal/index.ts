@@ -8,7 +8,7 @@ const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')!;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-agent-secret, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+  'Access-Control-Allow-Headers': 'authorization, x-agent-secret, x-cron-token, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
 serve(async (req) => {
@@ -16,7 +16,25 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  const authorized = await requireInternalOrUser(req, corsHeaders);
+  // Database trigger for proposal drafts: verified by its own stored token.
+  const cronToken = req.headers.get('x-cron-token');
+  let authorized: { user: any | null } | Response;
+  if (cronToken) {
+    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+    const { data: ok, error: tokenError } = await admin.rpc('verify_cron_token', {
+      p_name: 'generate_proposal',
+      p_token: cronToken,
+    });
+    if (tokenError || ok !== true) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    authorized = { user: null };
+  } else {
+    authorized = await requireInternalOrUser(req, corsHeaders);
+  }
   if (authorized instanceof Response) return authorized;
 
   try {

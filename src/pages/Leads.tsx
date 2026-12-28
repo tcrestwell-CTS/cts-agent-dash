@@ -481,17 +481,21 @@ function LeadProposalSheet({
   lead,
   onClose,
   onRequalify,
+  onGenerateProposal,
   onAddToClients,
   onDelete,
   requalifyingId,
+  generatingProposalId,
   refetch,
 }: {
   lead: QuoteRequest | null;
   onClose: () => void;
   onRequalify: (id: string) => void;
+  onGenerateProposal: (id: string) => void;
   onAddToClients: (lead: QuoteRequest) => void;
   onDelete: (id: string) => void;
   requalifyingId: string | null;
+  generatingProposalId: string | null;
   refetch: () => void;
 }) {
   const [markingContacted, setMarkingContacted] = useState(false);
@@ -791,15 +795,15 @@ function LeadProposalSheet({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={requalifyingId === lead.id}
-                    onClick={() => onRequalify(lead.id)}
+                    disabled={generatingProposalId === lead.id}
+                    onClick={() => onGenerateProposal(lead.id)}
                   >
-                    {requalifyingId === lead.id ? (
+                    {generatingProposalId === lead.id ? (
                       <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
                     ) : (
                       <Brain className="h-3.5 w-3.5 mr-1.5" />
                     )}
-                    Generate Proposal
+                    {generatingProposalId === lead.id ? "Generating..." : "Generate Proposal"}
                   </Button>
                 </CardContent>
               </Card>
@@ -894,6 +898,7 @@ export default function Leads() {
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"score" | "date">("date");
   const [requalifyingId, setRequalifyingId] = useState<string | null>(null);
+  const [generatingProposalId, setGeneratingProposalId] = useState<string | null>(null);
   const [selectedLead, setSelectedLead] = useState<QuoteRequest | null>(null);
 
   const { data: leads = [], isLoading, refetch } = useQuery({
@@ -929,6 +934,37 @@ export default function Leads() {
       }
     } finally {
       setRequalifyingId(null);
+    }
+  };
+
+  const generateProposal = async (leadId: string) => {
+    setGeneratingProposalId(leadId);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-proposal", {
+        body: { lead_id: leadId },
+      });
+      if (error) {
+        let message = error.message || "Failed to generate proposal";
+        const response = error.context;
+        if (response && typeof response.clone === "function") {
+          try {
+            const body = await response.clone().json();
+            if (body?.error) message = body.error;
+          } catch {
+            // Keep the function error when the response has no JSON body.
+          }
+        }
+        throw new Error(message);
+      }
+      if (!data?.success) {
+        throw new Error(data?.error || "Failed to generate proposal");
+      }
+      toast.success(data.skipped ? "Proposal already exists" : "Proposal draft generated");
+      await refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate proposal");
+    } finally {
+      setGeneratingProposalId(null);
     }
   };
 
@@ -1244,9 +1280,11 @@ export default function Leads() {
         lead={activeSelectedLead}
         onClose={() => setSelectedLead(null)}
         onRequalify={requalify}
+        onGenerateProposal={generateProposal}
         onAddToClients={addToClients}
         onDelete={deleteLead}
         requalifyingId={requalifyingId}
+        generatingProposalId={generatingProposalId}
         refetch={refetch}
       />
     </DashboardLayout>

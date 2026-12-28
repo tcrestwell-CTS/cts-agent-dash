@@ -232,6 +232,13 @@
       "when": 1798436388784,
       "tag": "0032_restore_lead_scoring_trigger_token",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798436919282,
+      "tag": "0033_restore_proposal_generation_trigger_token",
+      "breakpoints": true
     }
   ]
 }
