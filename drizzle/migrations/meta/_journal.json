@@ -225,6 +225,13 @@
       "when": 1797206536004,
       "tag": "0031_restrict_ai_agent_message_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798436388784,
+      "tag": "0032_restore_lead_scoring_trigger_token",
+      "breakpoints": true
     }
   ]
 }

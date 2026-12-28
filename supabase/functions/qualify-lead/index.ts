@@ -10,7 +10,7 @@ const RESEND_API_KEY       = Deno.env.get('RESEND_API_KEY')!;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-agent-secret, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+  'Access-Control-Allow-Headers': 'authorization, x-agent-secret, x-cron-token, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
 serve(async (req) => {
@@ -22,7 +22,21 @@ serve(async (req) => {
     return new Response('Method not allowed', { status: 405, headers: corsHeaders });
   }
 
-  const authorized = await requireInternalOrUser(req, corsHeaders);
+  // Database trigger for new leads: verified by its own stored token.
+  const cronToken = req.headers.get('x-cron-token');
+  let authorized: { user: any | null } | Response;
+  if (cronToken) {
+    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+    const { data: ok } = await admin.rpc('verify_cron_token', { p_name: 'qualify_lead', p_token: cronToken });
+    if (ok !== true) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    authorized = { user: null };
+  } else {
+    authorized = await requireInternalOrUser(req, corsHeaders);
+  }
   if (authorized instanceof Response) return authorized;
 
   const { lead_id } = await req.json();
