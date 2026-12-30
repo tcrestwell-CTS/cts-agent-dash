@@ -60,3 +60,4 @@
 - [x] Pending-approval: auto profile on signup (no role), backfill, admin approve/remove, role-less write lockdown
 - [ ] Cloudflare connection: cancelled, awaiting user
 - [x] Apply the uploaded ai_agent_messages table with staff-only reads, service-only writes, and Realtime enabled; inherited public/authenticated write grants revoked, four regression tests passed, and live privileges verified.
+- [ ] Emily Hamilton (Wamsley Bridal Party): card declined at the supplier. Verified the app stores both her authorizations in full and never charges the card itself; decline is bank-side. Offered adding a full billing address to the card form (currently ZIP only).
