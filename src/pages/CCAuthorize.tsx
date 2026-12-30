@@ -46,6 +46,9 @@ export default function CCAuthorize() {
   const [expiry, setExpiry] = useState("");
   const [cvv, setCvv] = useState("");
   const [cardholderName, setCardholderName] = useState("");
+  const [billingStreet, setBillingStreet] = useState("");
+  const [billingCity, setBillingCity] = useState("");
+  const [billingState, setBillingState] = useState("");
   const [billingZip, setBillingZip] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [tosAccepted, setTosAccepted] = useState(false);
@@ -138,6 +141,10 @@ export default function CCAuthorize() {
     if (expiry.length < 5) { toast.error("Please enter a valid expiry (MM/YY)"); return; }
     if (cvv.length < 3) { toast.error("Please enter a valid CVV"); return; }
     if (!cardholderName.trim()) { toast.error("Please enter the cardholder name"); return; }
+    if (!billingStreet.trim() || !billingCity.trim() || !billingState.trim() || !billingZip.trim()) {
+      toast.error("Please enter the full billing address");
+      return;
+    }
     if (!acknowledged) { toast.error("Please acknowledge the authorization"); return; }
     if (!tosAccepted) { toast.error("Please accept the Terms of Service"); return; }
     if (!hasSigned) { toast.error("Please provide your electronic signature"); return; }
@@ -160,7 +167,10 @@ export default function CCAuthorize() {
             cvv,
             expiry,
             cardholder_name: cardholderName.trim(),
-            billing_zip: billingZip || null,
+            billing_street: billingStreet.trim(),
+            billing_city: billingCity.trim(),
+            billing_state: billingState.trim(),
+            billing_zip: billingZip.trim(),
             signature_data: signatureData,
           }),
         }
@@ -313,7 +323,7 @@ export default function CCAuthorize() {
                 inputMode="numeric"
               />
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Expiry</Label>
                 <Input
@@ -335,13 +345,49 @@ export default function CCAuthorize() {
                   type="password"
                 />
               </div>
+            </div>
+            <div className="space-y-3">
               <div>
-                <Label>Billing ZIP</Label>
+                <Label htmlFor="billing-street">Street Address</Label>
                 <Input
-                  value={billingZip}
-                  onChange={(e) => setBillingZip(e.target.value.slice(0, 10))}
-                  placeholder="12345"
+                  id="billing-street"
+                  value={billingStreet}
+                  onChange={(e) => setBillingStreet(e.target.value)}
+                  placeholder="123 Main St"
+                  autoComplete="address-line1"
                 />
+              </div>
+              <div>
+                <Label htmlFor="billing-city">City</Label>
+                <Input
+                  id="billing-city"
+                  value={billingCity}
+                  onChange={(e) => setBillingCity(e.target.value)}
+                  placeholder="Brooklyn"
+                  autoComplete="address-level2"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="billing-state">State</Label>
+                  <Input
+                    id="billing-state"
+                    value={billingState}
+                    onChange={(e) => setBillingState(e.target.value)}
+                    placeholder="NY"
+                    autoComplete="address-level1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="billing-zip">Billing ZIP</Label>
+                  <Input
+                    id="billing-zip"
+                    value={billingZip}
+                    onChange={(e) => setBillingZip(e.target.value.slice(0, 10))}
+                    placeholder="12345"
+                    autoComplete="postal-code"
+                  />
+                </div>
               </div>
             </div>
           </CardContent>
@@ -427,7 +473,7 @@ export default function CCAuthorize() {
         <Button
           className="w-full h-12 text-base gap-2"
           onClick={handleSubmit}
-          disabled={submitting || !acknowledged || !tosAccepted || !hasSigned || !cardNumber || !cvv || !expiry || !cardholderName}
+          disabled={submitting || !acknowledged || !tosAccepted || !hasSigned || !cardNumber || !cvv || !expiry || !cardholderName || !billingStreet || !billingCity || !billingState || !billingZip}
         >
           {submitting ? (
             <Loader2 className="h-5 w-5 animate-spin" />

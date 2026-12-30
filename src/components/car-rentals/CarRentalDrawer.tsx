@@ -292,6 +292,11 @@ export function CarRentalDrawer({ rentalId, onOpenChange, onUpdated }: Props) {
             <Section title="CC Authorization">
               <FieldGrid>
                 <ReadField label="Cardholder" value={rental.cc_auth_cardholder_name} />
+                <ReadField
+                  label="Billing Address"
+                  value={[rental.cc_auth_billing_street, rental.cc_auth_billing_city, rental.cc_auth_billing_state].filter(Boolean).join(", ") || null}
+                  full
+                />
                 <ReadField label="Last Four" value={rental.cc_auth_last_four ? `•••• ${rental.cc_auth_last_four}` : null} />
                 <ReadField
                   label="Expiry"
@@ -438,6 +443,9 @@ export function CarRentalDrawer({ rentalId, onOpenChange, onUpdated }: Props) {
                 onOpenChange={setCcAuthOpen}
                 rentalId={rentalId}
                 initialCardholder={rental.cc_auth_cardholder_name ?? rental.driver_name}
+                initialStreet={rental.cc_auth_billing_street}
+                initialCity={rental.cc_auth_billing_city}
+                initialState={rental.cc_auth_billing_state}
                 initialZip={rental.cc_auth_billing_zip}
                 existingLastFour={rental.cc_auth_last_four}
                 onAuthorized={async () => {

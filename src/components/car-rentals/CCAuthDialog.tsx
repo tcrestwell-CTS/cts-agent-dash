@@ -29,6 +29,9 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   rentalId: string;
   initialCardholder?: string | null;
+  initialStreet?: string | null;
+  initialCity?: string | null;
+  initialState?: string | null;
   initialZip?: string | null;
   existingLastFour?: string | null;
   onAuthorized?: () => void;
@@ -58,6 +61,9 @@ export function CCAuthDialog(props: Props) {
 function CCAuthForm({
   rentalId,
   initialCardholder,
+  initialStreet,
+  initialCity,
+  initialState,
   initialZip,
   existingLastFour,
   onOpenChange,
@@ -67,6 +73,9 @@ function CCAuthForm({
   const elements = useElements();
   const { toast } = useToast();
   const [cardholder, setCardholder] = useState(initialCardholder ?? "");
+  const [street, setStreet] = useState(initialStreet ?? "");
+  const [city, setCity] = useState(initialCity ?? "");
+  const [state, setState] = useState(initialState ?? "");
   const [zip, setZip] = useState(initialZip ?? "");
   const [submitting, setSubmitting] = useState(false);
   const hasExistingCard = !!existingLastFour;
@@ -76,8 +85,12 @@ function CCAuthForm({
       toast({ title: "Cardholder name required", variant: "destructive" });
       return;
     }
-    if (!zip.trim()) {
-      toast({ title: "Billing ZIP required", variant: "destructive" });
+    if (!street.trim() || !city.trim() || !state.trim() || !zip.trim()) {
+      toast({
+        title: "Full billing address required",
+        description: "Enter street, city, state and ZIP.",
+        variant: "destructive",
+      });
       return;
     }
     if (!hasExistingCard && (!stripe || !elements)) {
@@ -89,6 +102,9 @@ function CCAuthForm({
     try {
       const patch: Record<string, unknown> = {
         cc_auth_cardholder_name: cardholder.trim(),
+        cc_auth_billing_street: street.trim(),
+        cc_auth_billing_city: city.trim(),
+        cc_auth_billing_state: state.trim(),
         cc_auth_billing_zip: zip.trim(),
         cc_authorized: true,
         cc_authorized_at: new Date().toISOString(),
@@ -104,7 +120,12 @@ function CCAuthForm({
           card,
           billing_details: {
             name: cardholder.trim(),
-            address: { postal_code: zip.trim() },
+            address: {
+              line1: street.trim(),
+              city: city.trim(),
+              state: state.trim(),
+              postal_code: zip.trim(),
+            },
           },
         });
         if (error) throw new Error(error.message);
@@ -171,15 +192,50 @@ function CCAuthForm({
         </div>
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor="cc-zip">Billing ZIP</Label>
-        <Input
-          id="cc-zip"
-          value={zip}
-          onChange={(e) => setZip(e.target.value)}
-          placeholder="ZIP / postal code"
-          maxLength={12}
-        />
+      <div className="space-y-3">
+        <div className="space-y-2">
+          <Label htmlFor="cc-street">Street Address</Label>
+          <Input
+            id="cc-street"
+            value={street}
+            onChange={(e) => setStreet(e.target.value)}
+            placeholder="123 Main St"
+            autoComplete="address-line1"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="cc-city">City</Label>
+          <Input
+            id="cc-city"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="Brooklyn"
+            autoComplete="address-level2"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="cc-state">State</Label>
+            <Input
+              id="cc-state"
+              value={state}
+              onChange={(e) => setState(e.target.value)}
+              placeholder="NY"
+              autoComplete="address-level1"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="cc-zip">Billing ZIP</Label>
+            <Input
+              id="cc-zip"
+              value={zip}
+              onChange={(e) => setZip(e.target.value)}
+              placeholder="ZIP / postal code"
+              maxLength={12}
+              autoComplete="postal-code"
+            />
+          </div>
+        </div>
       </div>
 
       <DialogFooter>

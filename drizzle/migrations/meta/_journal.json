@@ -239,6 +239,13 @@
       "when": 1798436919282,
       "tag": "0033_restore_proposal_generation_trigger_token",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798671872045,
+      "tag": "0034_add_billing_address_to_card_authorizations",
+      "breakpoints": true
     }
   ]
 }

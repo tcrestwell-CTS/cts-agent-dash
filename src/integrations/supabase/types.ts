@@ -2401,6 +2401,9 @@ export type Database = {
           additional_drivers: number | null
           agent_notes: string | null
           assigned_agent: string | null
+          cc_auth_billing_city: string | null
+          cc_auth_billing_state: string | null
+          cc_auth_billing_street: string | null
           cc_auth_billing_zip: string | null
           cc_auth_cardholder_name: string | null
           cc_auth_exp_month: string | null
@@ -2452,6 +2455,9 @@ export type Database = {
           additional_drivers?: number | null
           agent_notes?: string | null
           assigned_agent?: string | null
+          cc_auth_billing_city?: string | null
+          cc_auth_billing_state?: string | null
+          cc_auth_billing_street?: string | null
           cc_auth_billing_zip?: string | null
           cc_auth_cardholder_name?: string | null
           cc_auth_exp_month?: string | null
@@ -2502,6 +2508,9 @@ export type Database = {
           additional_drivers?: number | null
           agent_notes?: string | null
           assigned_agent?: string | null
+          cc_auth_billing_city?: string | null
+          cc_auth_billing_state?: string | null
+          cc_auth_billing_street?: string | null
           cc_auth_billing_zip?: string | null
           cc_auth_cardholder_name?: string | null
           cc_auth_exp_month?: string | null
@@ -2578,6 +2587,9 @@ export type Database = {
           authorization_description: string | null
           authorized_at: string | null
           auto_delete_at: string | null
+          billing_city: string | null
+          billing_state: string | null
+          billing_street: string | null
           billing_zip: string | null
           booking_id: string
           cardholder_name: string | null
@@ -2601,6 +2613,9 @@ export type Database = {
           authorization_description?: string | null
           authorized_at?: string | null
           auto_delete_at?: string | null
+          billing_city?: string | null
+          billing_state?: string | null
+          billing_street?: string | null
           billing_zip?: string | null
           booking_id: string
           cardholder_name?: string | null
@@ -2623,6 +2638,9 @@ export type Database = {
           authorization_description?: string | null
           authorized_at?: string | null
           auto_delete_at?: string | null
+          billing_city?: string | null
+          billing_state?: string | null
+          billing_street?: string | null
           billing_zip?: string | null
           booking_id?: string
           cardholder_name?: string | null

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { z } from "npm:zod@3.23.8";
 import { logPaymentAttempt } from "../_shared/payment-ip-log.ts";
 import { decodeSignature } from "./signature.ts";
 
@@ -9,6 +10,21 @@ const corsHeaders = {
 };
 
 const ENCRYPTION_KEY = Deno.env.get("CC_ENCRYPTION_KEY")!;
+
+const submitSchema = z.object({
+  access_token: z.string().min(1),
+  card_number: z.string().min(1),
+  cvv: z.string().min(1),
+  expiry: z.string().min(1),
+  cardholder_name: z.string().trim().min(1).max(200),
+  // Optional at the server so already-open links on the published site keep working
+  // until the updated form is published; the current form requires all four.
+  billing_street: z.string().trim().max(200).optional(),
+  billing_city: z.string().trim().max(100).optional(),
+  billing_state: z.string().trim().max(100).optional(),
+  billing_zip: z.string().trim().max(20).optional(),
+  signature_data: z.string().nullish(),
+});
 
 // Derive a CryptoKey from the secret
 async function getKey(): Promise<CryptoKey> {
@@ -124,13 +140,19 @@ const handler = async (req: Request): Promise<Response> => {
 
     // === ACTION: submit — Client submits CC info via access token ===
     if (action === "submit" && req.method === "POST") {
-      const { access_token, card_number, cvv, expiry, cardholder_name, billing_zip, signature_data } = await req.json();
-
-      if (!access_token || !card_number || !cvv || !expiry || !cardholder_name) {
-        return new Response(JSON.stringify({ error: "All CC fields required" }), {
+      const parsedSubmit = submitSchema.safeParse(await req.json());
+      if (!parsedSubmit.success) {
+        return new Response(JSON.stringify({
+          error: "Please provide the required card details",
+          fields: parsedSubmit.error.flatten().fieldErrors,
+        }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      const {
+        access_token, card_number, cvv, expiry, cardholder_name,
+        billing_street, billing_city, billing_state, billing_zip, signature_data,
+      } = parsedSubmit.data;
 
       // Validate card number (basic Luhn check)
       const cleanCard = card_number.replace(/\s/g, "");
@@ -202,6 +224,9 @@ const handler = async (req: Request): Promise<Response> => {
           encrypted_expiry: encExpiry,
           last_four: lastFour,
           cardholder_name,
+          billing_street: billing_street || null,
+          billing_city: billing_city || null,
+          billing_state: billing_state || null,
           billing_zip: billing_zip || null,
           signature_url: signatureUrl,
           status: "authorized",
@@ -413,6 +438,9 @@ const handler = async (req: Request): Promise<Response> => {
         cvv,
         expiry,
         cardholder_name: auth.cardholder_name,
+        billing_street: auth.billing_street,
+        billing_city: auth.billing_city,
+        billing_state: auth.billing_state,
         billing_zip: auth.billing_zip,
         expires_at: auth.expires_at,
       }), {

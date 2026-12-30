@@ -162,6 +162,12 @@ export function CCAuthorizationDialog({
     toast.success(`${label} copied`);
   };
 
+  const billingAddress = ccData ? [
+    ccData.billing_street,
+    [ccData.billing_city, ccData.billing_state].filter(Boolean).join(", "),
+    ccData.billing_zip,
+  ].filter(Boolean).join("\n") : "";
+
   const PRODUCTION_DOMAIN = "https://app.crestwelltravels.com";
 
   const getAuthLink = (token: string) => {
@@ -468,7 +474,7 @@ export function CCAuthorizationDialog({
                     </div>
                     <p className="font-mono text-lg tracking-wider">{ccData.card_number.replace(/(.{4})/g, "$1 ").trim()}</p>
 
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 gap-3">
                       <div>
                         <Label className="text-xs text-muted-foreground">Expiry</Label>
                         <p className="font-mono">{ccData.expiry}</p>
@@ -477,15 +483,23 @@ export function CCAuthorizationDialog({
                         <Label className="text-xs text-muted-foreground">CVV</Label>
                         <p className="font-mono">{ccData.cvv}</p>
                       </div>
-                      <div>
-                        <Label className="text-xs text-muted-foreground">ZIP</Label>
-                        <p className="font-mono">{ccData.billing_zip || "—"}</p>
-                      </div>
                     </div>
 
                     <div>
                       <Label className="text-xs text-muted-foreground">Cardholder</Label>
                       <p className="font-medium">{ccData.cardholder_name}</p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs text-muted-foreground">Billing Address</Label>
+                        {billingAddress && (
+                          <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => copyToClipboard(billingAddress, "Billing address")}>
+                            <Copy className="h-3 w-3" />
+                          </Button>
+                        )}
+                      </div>
+                      <p className="text-sm whitespace-pre-line">{billingAddress || "Not provided"}</p>
                     </div>
                   </CardContent>
                 </Card>
