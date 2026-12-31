@@ -246,6 +246,20 @@
       "when": 1798671872045,
       "tag": "0034_add_billing_address_to_card_authorizations",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798751451759,
+      "tag": "0035_group_pay_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798751523097,
+      "tag": "0036_group_pay_pages_qr_path",
+      "breakpoints": true
     }
   ]
 }

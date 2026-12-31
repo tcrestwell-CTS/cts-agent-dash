@@ -87,8 +87,20 @@ export function isRealClientPayment(payment: ClientPaymentShape): boolean {
     !isSchedulePlaceholder(payment);
 }
 
+/**
+ * Payments recorded in the CRM only and never posted to QuickBooks
+ * automatically (group tour shares collected on a group pay page).
+ */
+export function isCrmOnlyPayment(payment: ClientPaymentShape): boolean {
+  return payment.payment_type === "group_tour";
+}
+
+export const CRM_ONLY_SKIP_REASON =
+  "Group tour payment: recorded in the CRM only. It is not posted to QuickBooks automatically.";
+
 /** Why a paid row was not posted. Null when the row is a real receipt or not paid. */
 export function paymentSkipReason(payment: ClientPaymentShape): string | null {
+  if (isCrmOnlyPayment(payment)) return CRM_ONLY_SKIP_REASON;
   if (payment.status === "refunded") return "Refunded, so it is not posted as client funds received.";
   if (payment.status !== "paid") return null;
   if (!(money(payment.amount) > 0)) return "Amount is zero.";

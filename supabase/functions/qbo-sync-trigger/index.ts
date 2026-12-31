@@ -6,6 +6,8 @@ import {
   CLIENT_FUNDS_SUBACCOUNT,
   CLIENT_FUNDS_MAPPING_ROLE,
   invoiceRequestId,
+  CRM_ONLY_SKIP_REASON,
+  isCrmOnlyPayment,
   isRealClientPayment,
   paymentRequestId,
   paymentSkipReason,
@@ -968,6 +970,11 @@ async function handleTripCompleted(
 async function handleClientPaymentReceived(
   supabase: any, qboBase: string, qboHeaders: any, userId: string, payment: any, connection?: any
 ) {
+  if (isCrmOnlyPayment(payment)) {
+    await logSync(supabase, userId, "auto-client-payment-received", "skipped", 0, CRM_ONLY_SKIP_REASON,
+      { payment_id: payment.id, trip_id: payment.trip_id });
+    return;
+  }
   if (!isRealClientPayment(payment)) {
     await logSync(
       supabase, userId, "auto-client-payment-received", "skipped", 0,
@@ -1404,6 +1411,10 @@ async function rememberTripInvoice(supabase: any, userId: string, invoiceId: str
 async function handleClientPaymentRefunded(
   supabase: any, qboBase: string, qboHeaders: any, userId: string, payment: any, previous: any, connection?: any,
 ) {
+  if (isCrmOnlyPayment(payment)) {
+    await logSync(supabase, userId, "auto-client-payment-refunded", "skipped", 0, CRM_ONLY_SKIP_REASON, { payment_id: payment.id });
+    return;
+  }
   const prior = Number(previous?.refunded_amount) || 0;
   const current = payment.status === "refunded"
     ? Math.max(Number(payment.refunded_amount) || 0, Number(payment.amount) || 0)

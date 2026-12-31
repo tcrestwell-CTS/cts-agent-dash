@@ -2695,6 +2695,7 @@ export type Database = {
           customer_email: string
           customer_name: string
           customer_phone: string | null
+          group_pay_page_id: string | null
           id: string
           late_fees_applied: number | null
           late_fees_charged: number | null
@@ -2704,6 +2705,7 @@ export type Database = {
           notes: string | null
           payment_method: string
           payment_type: string | null
+          people_count: number | null
           plan_cancelled: boolean | null
           plan_cancelled_at: string | null
           plan_cancelled_reason: string | null
@@ -2734,6 +2736,7 @@ export type Database = {
           customer_email: string
           customer_name: string
           customer_phone?: string | null
+          group_pay_page_id?: string | null
           id?: string
           late_fees_applied?: number | null
           late_fees_charged?: number | null
@@ -2743,6 +2746,7 @@ export type Database = {
           notes?: string | null
           payment_method: string
           payment_type?: string | null
+          people_count?: number | null
           plan_cancelled?: boolean | null
           plan_cancelled_at?: string | null
           plan_cancelled_reason?: string | null
@@ -2772,6 +2776,7 @@ export type Database = {
           customer_email?: string
           customer_name?: string
           customer_phone?: string | null
+          group_pay_page_id?: string | null
           id?: string
           late_fees_applied?: number | null
           late_fees_charged?: number | null
@@ -2781,6 +2786,7 @@ export type Database = {
           notes?: string | null
           payment_method?: string
           payment_type?: string | null
+          people_count?: number | null
           plan_cancelled?: boolean | null
           plan_cancelled_at?: string | null
           plan_cancelled_reason?: string | null
@@ -2803,6 +2809,13 @@ export type Database = {
             columns: ["booking_id"]
             isOneToOne: false
             referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkout_payments_group_pay_page_id_fkey"
+            columns: ["group_pay_page_id"]
+            isOneToOne: false
+            referencedRelation: "group_pay_pages"
             referencedColumns: ["id"]
           },
           {
@@ -4981,6 +4994,60 @@ export type Database = {
             foreignKeyName: "group_bookings_trip_id_fkey"
             columns: ["trip_id"]
             isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      group_pay_pages: {
+        Row: {
+          active: boolean
+          created_at: string
+          description: string | null
+          id: string
+          max_people: number
+          organizer_email: string | null
+          price_per_person_cents: number
+          qr_image_path: string | null
+          rsvp_section_id: string | null
+          title: string
+          trip_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          description?: string | null
+          id?: string
+          max_people?: number
+          organizer_email?: string | null
+          price_per_person_cents: number
+          qr_image_path?: string | null
+          rsvp_section_id?: string | null
+          title: string
+          trip_id: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          description?: string | null
+          id?: string
+          max_people?: number
+          organizer_email?: string | null
+          price_per_person_cents?: number
+          qr_image_path?: string | null
+          rsvp_section_id?: string | null
+          title?: string
+          trip_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_pay_pages_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: true
             referencedRelation: "trips"
             referencedColumns: ["id"]
           },

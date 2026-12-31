@@ -210,6 +210,51 @@ async function applyGroupDeposit(pi: Stripe.PaymentIntent, meta: Record<string, 
   log("group_deposit applied", { gbId, trip_payment_id: tp.id });
 }
 
+/**
+ * Group pay page payment (metadata.payment_type = "group_tour"), e.g. a
+ * per-person tour share. Writes one paid trip_payments row on the group trip.
+ * Idempotent: a unique index allows one group_tour row per PaymentIntent.
+ */
+async function applyGroupTourPayment(pi: Stripe.PaymentIntent, meta: Record<string, string>, stripeFee: number) {
+  const pageId = meta.group_pay_page_id;
+  if (!pageId) { log("group_tour missing group_pay_page_id", { id: pi.id }); return; }
+  const { data: page, error } = await supabase
+    .from("group_pay_pages")
+    .select("id, trip_id, title, trips!inner(user_id)")
+    .eq("id", pageId)
+    .maybeSingle();
+  if (error) throw new Error(`group_pay_pages lookup failed: ${error.message}`);
+  if (!page) { log("group_tour pay page not found", { pageId }); return; }
+
+  const people = Number(meta.people_count) || null;
+  const { data: tp, error: tpErr } = await supabase
+    .from("trip_payments")
+    .insert({
+      // deno-lint-ignore no-explicit-any
+      user_id: (page as any).trips.user_id,
+      trip_id: page.trip_id,
+      amount: pi.amount / 100,
+      payment_date: new Date(pi.created * 1000).toISOString().split("T")[0],
+      payment_type: "group_tour",
+      payment_method: "stripe",
+      status: "paid",
+      details: `${page.title}${people ? `, ${people} ${people === 1 ? "person" : "people"}` : ""}`,
+      notes: meta.booking_ref ? `Ref: ${meta.booking_ref}` : null,
+      stripe_payment_intent_id: pi.id,
+      stripe_fee: stripeFee > 0 ? stripeFee : null,
+      payer_name: meta.customer_name || null,
+      payer_email: meta.customer_email || pi.receipt_email || null,
+    })
+    .select("id")
+    .single();
+  if (tpErr) {
+    if (tpErr.code === "23505") { log("group_tour already applied", { id: pi.id }); return; }
+    throw new Error(`group tour trip_payments insert failed: ${tpErr.message}`);
+  }
+  await supabase.from("checkout_payments").update({ trip_payment_id: tp.id }).eq("stripe_payment_intent_id", pi.id);
+  log("group_tour applied", { pageId, trip_payment_id: tp.id });
+}
+
 async function routePaymentToCrm(pi: Stripe.PaymentIntent, stripeFee = 0) {
   let meta: Record<string, string> = (pi.metadata as Record<string, string>) || {};
 
@@ -254,6 +299,11 @@ async function routePaymentToCrm(pi: Stripe.PaymentIntent, stripeFee = 0) {
 
   if (paymentType === "group_deposit") {
     await applyGroupDeposit(pi, meta, stripeFee);
+    return;
+  }
+
+  if (paymentType === "group_tour") {
+    await applyGroupTourPayment(pi, meta, stripeFee);
     return;
   }
 

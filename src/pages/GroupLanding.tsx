@@ -32,6 +32,7 @@ import {
   Phone,
   Mail,
   ExternalLink,
+  Download,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
@@ -52,7 +53,7 @@ import { HawaiiProposal } from "@/components/group/HawaiiProposal";
 import { ResortGroupProposal } from "@/components/group/ResortGroupProposal";
 import { EventGroupProposal } from "@/components/group/EventGroupProposal";
 import { SafeHtml } from "@/components/ui/rich-text-editor";
-import claireSettleUpQr from "@/assets/claire-settleup-qr.png";
+import claireTourPayQr from "@/assets/claire-tour-pay-qr.png.asset.json";
 
 interface FeatureImage {
   id: string;
@@ -935,37 +936,39 @@ export default function GroupLanding() {
                           {section.content}
                           {isClaireCelebration && /birthplace|island tour/i.test(section.title || "") && (
                             <div className="mt-4 rounded-2xl border border-gray-200 p-5 flex flex-col sm:flex-row items-center gap-5 not-prose">
-                              <a
-                                href="https://join.settleup.app/QB4vgpCQHV26eZDcxOOi"
-                                target="_blank"
-                                rel="noopener noreferrer"
+                              <Link
+                                to={`/group/${token}/pay`}
                                 className="shrink-0"
-                                aria-label="Open the Settle Up group to split the St. Kitts tour cost"
+                                aria-label="Open the payment page for the St. Kitts island tour"
                               >
                                 <img
-                                  src={claireSettleUpQr}
-                                  alt="QR code linking to the Settle Up group for the St. Kitts tour cost"
+                                  src={claireTourPayQr.url}
+                                  alt="QR code linking to the St. Kitts island tour payment page"
                                   className="h-36 w-36 rounded-lg border border-gray-100"
                                 />
-                              </a>
+                              </Link>
                               <div className="min-w-0 text-center sm:text-left">
-                                <h4 className="text-base font-bold text-gray-900">Split the Tour Cost</h4>
+                                <h4 className="text-base font-bold text-gray-900">Pay for the Island Tour</h4>
                                 <p className="mt-1 text-sm font-semibold" style={{ color: primaryColor }}>
                                   $50.00 per person
                                 </p>
                                 <p className="mt-1 text-sm text-gray-600 leading-relaxed">
-                                  Scan the QR code (or tap it) to join our Settle Up group and chip in your
-                                  share of the St. Kitts island tour.
+                                  Scan the QR code (or tap the button) to pay your share of the St. Kitts island
+                                  tour securely by card.
                                 </p>
-                                <a
-                                  href="https://join.settleup.app/QB4vgpCQHV26eZDcxOOi"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="mt-2 inline-flex items-center gap-1 text-sm font-semibold hover:underline"
-                                  style={{ color: primaryColor }}
-                                >
-                                  Open Settle Up <ExternalLink className="h-3.5 w-3.5" />
-                                </a>
+                                <div className="mt-3 flex flex-col sm:flex-row items-center gap-3">
+                                  <Button asChild style={{ backgroundColor: primaryColor, color: "white" }}>
+                                    <Link to={`/group/${token}/pay`}>Pay $50.00 per person</Link>
+                                  </Button>
+                                  <a
+                                    href={claireTourPayQr.url}
+                                    download="island-tour-payment-qr.png"
+                                    className="inline-flex items-center gap-1 text-sm font-semibold hover:underline"
+                                    style={{ color: primaryColor }}
+                                  >
+                                    <Download className="h-3.5 w-3.5" /> Download QR (PNG)
+                                  </a>
+                                </div>
                               </div>
                             </div>
                           )}

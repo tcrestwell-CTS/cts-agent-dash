@@ -1,4 +1,5 @@
 import { EventRsvpList } from "@/components/group/EventRsvp";
+import { GroupPayAdminCard } from "@/components/group/GroupPayAdmin";
 import DOMPurify from "dompurify";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link as RouterLink, useParams, useNavigate } from "react-router-dom";
@@ -1094,6 +1095,8 @@ const GroupLandingBuilder = () => {
 
             </CardContent>
           </Card>
+
+          {tripId && <GroupPayAdminCard tripId={tripId} />}
 
           <Card className="mt-4">
             <CardHeader>

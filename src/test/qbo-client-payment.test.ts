@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   isRealClientPayment,
   paymentRequestId,
+  isCrmOnlyPayment,
   paymentSkipReason,
   refundRequestId,
   invoiceRequestId,
@@ -16,6 +17,13 @@ import {
 describe("automatic QuickBooks client payments", () => {
   it("accepts real paid receipts including newly inserted group deposits", () => {
     expect(isRealClientPayment({ status: "paid", amount: 491.53, payment_date: "2026-10-03", payment_type: "deposit", payment_method: "credit_card" })).toBe(true);
+  });
+  it("keeps group tour payments in the CRM only, out of automatic QuickBooks posting", () => {
+    const tour = { status: "paid", amount: 100, payment_date: "2027-01-02", payment_type: "group_tour", payment_method: "stripe", stripe_payment_intent_id: "pi_1" };
+    expect(isCrmOnlyPayment(tour)).toBe(true);
+    expect(paymentSkipReason(tour)).toMatch(/not posted to QuickBooks/);
+    expect(isCrmOnlyPayment({ ...tour, payment_type: "deposit" })).toBe(false);
+    expect(paymentSkipReason({ ...tour, payment_type: "deposit" })).toBeNull();
   });
   it("does not post unpaid installments", () => {
     expect(isRealClientPayment({ status: "pending", amount: 514.67, payment_date: "2026-10-03" })).toBe(false);

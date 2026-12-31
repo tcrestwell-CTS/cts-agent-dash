@@ -62,6 +62,7 @@ const GroupLanding        = lazyWithRetry(() => import("./pages/GroupLanding"));
 const GroupLandingBuilder = lazyWithRetry(() => import("./pages/GroupLandingBuilder"));
 const GroupReservation    = lazyWithRetry(() => import("./pages/GroupReservation"));
 const GroupBooking        = lazyWithRetry(() => import("./pages/GroupBooking"));
+const GroupPay            = lazyWithRetry(() => import("./pages/GroupPay"));
 const GroupBookingSetup   = lazyWithRetry(() => import("./pages/GroupBookingSetup"));
 const CCAuthorize         = lazyWithRetry(() => import("./pages/CCAuthorize"));
 const ProposalView        = lazyWithRetry(() => import("./pages/ProposalView"));
@@ -309,6 +310,7 @@ const App = () => (
                 <Route path="/shared/:token" element={<SharedTrip />} />
                 <Route path="/group/:token" element={<GroupLanding />} />
                 <Route path="/group/:token/book" element={<GroupBooking />} />
+                <Route path="/group/:token/pay" element={<GroupPay />} />
                 <Route path="/trips/:tripId/booking-setup" element={<ProtectedRoute><GroupBookingSetup /></ProtectedRoute>} />
                 <Route path="/group/:token/reservation/:subTripId" element={<GroupReservation />} />
                 <Route path="/authorize/:token" element={<CCAuthorize />} />
