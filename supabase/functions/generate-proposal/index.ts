@@ -1,6 +1,7 @@
 import { hasAnyRole, requireInternalOrUser } from '../_shared/internal-auth.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { enforceAgencySignature } from './signature.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -103,8 +104,6 @@ Generate a personalized travel proposal draft for this lead. The proposal should
 
 LEAD DETAILS:
 - Name: ${lead.first_name} ${lead.last_name}
-- Email: ${lead.email}
-- Phone: ${lead.phone || 'not provided'}
 - Trip Type: ${lead.trip_type || 'not specified'}
 - Destination: ${lead.destination || 'not specified'}
 - Departure Date: ${lead.departure_date || 'flexible'}
@@ -127,13 +126,14 @@ INSTRUCTIONS:
    - **What's Included** — Key inclusions for the recommended option
    - **Travel Dates** — Confirm dates from their input
    - **Next Steps** — Clear call to action (confirm, ask questions, book a call)
-   - **Closing** — Warm sign-off from Tim Crestwell
+   - **Closing** — Do not write a closing, signature, contact block, or AI-agent footer. The system appends the agency signature automatically. End after Next Steps.
 
 2. Match the trip type they selected — do not pivot them to a different product (no cruises for a hotel-stay request, no resorts for a rail request, etc.).
 3. If budget is provided, stay within it. If not, give a single sensible price range — do not fan out across price tiers unless asked.
 4. Be specific (named property, cruise line + ship, resort brand, Amtrak route, park + ticket type) but only for the requested trip type.
 5. Keep the tone conversational but professional — not salesy. Short and focused beats long and padded.
 6. NEVER mention AI, automation, or that this was auto-generated.
+7. Never include the client's email address or phone number in the proposal. If contact details are needed in Next Steps, use only tcrestwell@crestwellgetaways.com and 888.508.6893.
 
 Format the proposal in clean markdown.
 `.trim();
@@ -181,15 +181,17 @@ Format the proposal in clean markdown.
     }
 
     const aiData = await aiRes.json();
-    const proposalDraft = aiData.choices?.[0]?.message?.content || '';
+    const generatedDraft = aiData.choices?.[0]?.message?.content || '';
 
-    if (!proposalDraft) {
+    if (!generatedDraft) {
       await supabase.from('quote_requests').update({ proposal_status: null }).eq('id', lead_id);
       return new Response(JSON.stringify({ error: 'Empty proposal generated' }), {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
+
+    const proposalDraft = enforceAgencySignature(generatedDraft);
 
     // Save the proposal draft
     await supabase.from('quote_requests').update({
