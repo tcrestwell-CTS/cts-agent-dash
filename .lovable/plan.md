@@ -1,54 +1,75 @@
-# Security repairs and the two warnings
+# Claire's 60th: replace Settle Up with real $50-per-person card payments
 
-## Scope
-Fix the confirmed issues from the Lucy account investigation, the related booking-details error, and both current Project monitoring warnings. Keep all three Lucy accounts blocked. Do not delete records, charge cards, resend emails, change balances, or upgrade unrelated dependencies.
+## What the owner gets
 
-These changes affect advisor admission and trusted financial automation, so they need approval before implementation.
+1. On Claire's celebration page, the Settle Up block becomes "Pay for the Island Tour, $50.00 per person" with a new QR code, a "Pay $50.00 per person" button and a "Download QR (PNG)" link. All three lead to a new public pay page.
+2. Pay page at `/group/cccb3ae4b7d9178092ba9ca5/pay`: name, email, number of people (1 to 10), a live total, card entry, then a thank-you screen showing name, people, amount paid, date and a reference.
+3. Each payment shows up in the dashboard payment views and on Claire's trip, through the same webhook flow as other card payments.
+4. A daily organizer email (off until an address is saved in a setting).
+5. An owner-only "Send pay link to RSVP'd guests" action with recipient list, preview and explicit confirm.
+6. RSVPs and the RSVP form are not touched.
 
-## 1. Close the uninvited-advisor admission path
-- Require server-verified agency membership for the agent CRM, not just a signed-in session or a self-created profile.
-- Stop uninvited accounts from creating advisor profiles. Keep legitimate invitation acceptance and established advisors working; check existing membership records before tightening access.
-- Preserve client portal registration, client Google sign-in, public trip signup, and guest payment links. Do not disable shared account signup globally.
-- Recheck the blocked accounts' status without exposing credentials or deleting their records.
+## Checked in the project today
 
-## 2. Secure invitations and financial access
-- Make invitation acceptance authenticated-only. Reject a missing session, a different user ID, an unverified email, or an email that does not match the invitation recipient.
-- Make acceptance atomic so the same invitation cannot provision different users concurrently.
-- Prevent anonymous and cross-advisor booking-margin calculations. Preserve authorized owners, permitted staff, and specifically trusted trigger/service paths without changing the calculation or existing financial values.
-- Scope integrity-audit results to authorized records; retain agency-wide access only for permitted staff.
-- Restrict the confirmed MSC and RateHawk catalog policies and elevated advisor/supplier views to their intended advisor/staff audiences. Keep intentionally public storefronts and public content unchanged.
+- The Settle Up block is in `src/pages/GroupLanding.tsx` (lines 936-970) behind `isClaireCelebration`, using `src/assets/claire-settleup-qr.png`.
+- Claire's main trip is `85a455bc…`, owned by Tim's account, with no client attached, no invoice, no payments yet and 14 sub-trips.
+- Island tour RSVPs saying yes: 6 guests, 8 people (section `claire-birthplace-island-tour`). The welcome dinner has 5 separate yes RSVPs.
+- Card payments for groups already run on the client Stripe account: the function creates the payment, a pending row is written to `checkout_payments`, and `stripe-webhook` writes the paid `trip_payments` row (the `group_deposit` branch is the model).
+- `create-standalone-payment` creates a new "[Online Payment]" shell trip per payment. This plan does not use it: payments go on Claire's real trip so they are grouped in one place.
+- Public functions use the shared rate limiter; project rules keep payment endpoints outside the Turnstile check.
+- No QR code package is installed.
+- Only live Stripe keys are stored. There is no test-mode key in the project.
 
-## 3. Repair the booking-details error
-- Replace lookups of removed booking fields with the linked trip's destination, name, dates, and client relationship.
-- Cover portal invoices, card authorizations, booking status automation, compliance reporting, and payment-deadline reminders.
-- Preserve booking references, invoice amounts, payment schedules, and cancellation semantics. Do not invent replacement cancellation data where no authoritative source exists.
-- Check errors explicitly so failed lookups are not silently displayed as empty invoice details.
+## QuickBooks: what this payment would do
 
-## 4. Fix the two Project monitoring warnings
-### Cookie choices block the agent CRM
-- Limit the automatic analytics consent prompt to eligible public analytics pages, using the existing analytics and consent implementation.
-- Do not block agent login, CRM pages, or client portal pages where optional analytics does not run.
-- Keep withdrawal/settings available on the privacy page and eligible public pages; retain regional default-deny and browser privacy-signal behavior.
-- Clear any blocking state immediately when navigating away from an eligible public page.
+A paid card payment on a trip fires the existing automatic QuickBooks posting (`on_trip_payment_paid` → `qbo-sync-trigger`, "client payment received"). That posting needs a client on the trip. Claire's main trip has none, so as things stand each $50 payment would attempt to post and fail with "no client/customer linked", leaving an error in the QuickBooks sync log instead of an invoice or payment.
 
-### Website listing cannot save immediately after enabling the landing page
-- Synchronize the successfully saved landing-page setting with the listing eligibility state.
-- Prevent saving against an unfinished or failed toggle.
-- Verify that enabling the landing page and saving the website listing works without reloading, while still requiring the booking flow and a valid unique slug.
+Choices for the owner (the plan builds option A unless told otherwise):
 
-## Validation and delivery
-- Add focused regression tests for membership, invitation recipient/session checks, owner/staff financial access, catalog/view restrictions, consent eligibility, and listing readiness.
-- Exercise legitimate and denied access with temporary test accounts/records; clean them up. Never test unauthorized writes against real financial records.
-- Verify the listing sequence in a signed-in browser and public-to-CRM consent navigation on desktop and phone-sized screens.
-- Deploy only the changed functions; verify the applied access restrictions and affected reads. Check current build/runtime signals.
-- Resolve each claimed Project monitoring finding only after verifying its correction. Update the investigation report with what was corrected, evidence limits, and any remaining blockers.
-- The deep scan returned 138 findings (86 errors, 52 warnings) with incomplete coverage. Review and verify the additional payment, flight, invitation, and data-access findings separately; do not silently expand this repair into unrelated findings or dependency upgrades.
+- A. Keep tour payments out of QuickBooks automatic posting. They are recorded in the CRM and dashboard only; the function skips this payment type cleanly, with no error entries. You book the tour money in QuickBooks yourself.
+- B. Post them to QuickBooks as client funds. This needs a client to post against (for example Claire as the customer for all tour payments), and may auto-create one invoice for the trip under your existing client-funds rules.
 
-## Technical safeguards
-- Use additive database migrations with explicit grants and scoped policies. Preserve the existing role table and role helpers; never trust client storage or editable account metadata for authorization.
-- Trace all callers and triggers before changing elevated-function permissions. Permit trusted execution only through explicit verified paths, not a generic null-user bypass.
-- Keep the existing financial margin engine, payment processing, analytics transport, branding, and public-site behavior intact.
-- Record the resulting admission and authorization rules in the project's architecture guidance and commit the implementation after validation.
+The separate Stripe deposit/clearing posting (`trg_qbo_deposit_posted`) was not traced yet; the first build step is to confirm it leaves these rows alone under option A.
 
-## Not yet completed
-No application behavior or database permissions have changed in preparing this plan. The deeper security scan ended with incomplete coverage, not a clean result. Frontend publication remains a separate step after the repairs are validated.
+## Build steps
+
+1. Database (one migration)
+   - New table `group_pay_pages`: trip, title, price per person in cents (5000), max people (10), RSVP section it belongs to, organizer email (empty), active flag. Admin-only access; the public only reaches it through the function. One row for Claire.
+   - Two nullable columns on `checkout_payments`: `group_pay_page_id` and `people_count`.
+   - Allow a new `checkout_payments` payment type `group_tour`.
+2. New public function `group-pay`
+   - `config`: returns title, price and max people for a token.
+   - `create`: validates name, email and people (whole number 1 to 10) with Zod; computes amount = price x people on the server from `group_pay_pages`; ignores any amount sent by the browser; creates the Stripe payment with no fee added and metadata `payment_type = group_tour`; writes the pending `checkout_payments` row. Rate limited per IP. Logs through the existing payment attempt log, never card data (card details go straight from the browser to Stripe).
+   - `receipt`: returns status, name, people, amount and date for the thank-you screen, checked against Stripe.
+3. `stripe-webhook`: add a `group_tour` branch modelled on `group_deposit`: once per Stripe payment, insert a paid `trip_payments` row on Claire's trip (payer name and email, "St. Kitts island tour, N people", Stripe fee), link the `checkout_payments` row, notify Tim in the app. Refunds and failures follow the existing paths.
+4. `qbo-sync-trigger`: option A skip (or option B posting).
+5. Pay page: new `src/pages/GroupPay.tsx` and route `/group/:token/pay` in `src/App.tsx`, styled with the celebration theme, checked at 320/390px.
+6. Landing page: replace the Settle Up block and its import in `GroupLanding.tsx`; delete the old QR image. The new QR is a PNG generated once for the fixed pay link and stored as an app asset, so no package is added. The download link serves that same PNG.
+7. Daily organizer email: new function `group-pay-report`, run once a day by a scheduled job. Lists who paid (name, people, amount, date), total collected, and island-tour yes RSVPs with no payment under the same email. Sends through the existing email sender and writes to the email log. If the organizer email setting is empty it sends nothing.
+8. Owner action: new function `group-pay-invite` (admin role only, checked on the server) with `preview` (recipient list plus the email content) and `send` (requires the confirm flag and the exact recipient list shown). One email log row per send, repeat sends blocked unless re-confirmed. A dialog for it, plus the organizer email field, goes on the trip's landing page editor (`GroupLandingBuilder.tsx`). Nothing sends on its own.
+9. Tests: amount rule ($50 x people, 1 to 10, browser amount ignored), webhook applies once, unpaid-guest matching, empty organizer email sends nothing, invite requires confirm and admin. Stripe and email are stubbed in tests.
+
+## Files and tables touched
+
+- New: `supabase/functions/group-pay/`, `group-pay-report/`, `group-pay-invite/`, `src/pages/GroupPay.tsx`, an invite dialog component, tests, one QR asset.
+- Edited: `src/pages/GroupLanding.tsx`, `src/App.tsx` (one route), `src/pages/GroupLandingBuilder.tsx`, `supabase/functions/stripe-webhook/index.ts`, `supabase/functions/qbo-sync-trigger/index.ts`.
+- Removed: `src/assets/claire-settleup-qr.png`.
+- Tables: new `group_pay_pages`; two columns and one allowed value on `checkout_payments`; rows written to `trip_payments`, `checkout_payments`, `email_logs`, `agent_notifications`, `payment_ip_logs`; one new daily scheduled job. `event_rsvps` is read only.
+- Not touched: other groups, sign-in, roles, package versions, the RSVP form.
+
+## Risks and things to decide
+
+- Test mode: no Stripe test key exists here. Without one, checks stop before any charge (stubbed tests, plus the page checked in the browser up to card entry). For a full test-card run, add a test secret key, test publishable key and test webhook secret in Project Settings → Secrets; the pay function would use them only on the preview address. No live charge is made either way.
+- Flat $50 means the agency absorbs Stripe's card fee, roughly $1.75 per $50 at standard card rates.
+- Trip totals: paid rows on Claire's main trip raise that trip's "paid" figures. It has no invoice, so no invoice changes.
+- "Has not paid" is matched by email. A guest who pays with a different email, or whose share is covered by someone else, still appears as unpaid in the report and in the invite list. The preview lets you remove names before sending.
+- Unpaid lists use island tour RSVPs only, not welcome dinner RSVPs.
+- Your saved rule says client payment links use the public website's `/pay` page. That page takes its amount from the link, so it cannot meet the server-computed-amount requirement. This pay page lives in the CRM app as a stated exception for group celebration pages.
+- The rate limiter is the existing in-memory one: it stops bursts but resets when the function restarts.
+- The webhook and QuickBooks functions are shared by all payments. Changes are one added branch each, covered by tests, and deployed together.
+- Stripe emails its own receipt to the payer on a real payment. That is Stripe's, not an app email.
+- The pay page and new block only reach guests after you publish.
+
+## Credit estimate
+
+Roughly 25 to 40 credits for build, tests and browser checks. This is an estimate, not a quote: the comparable card-address change in this chat cost about 6 credits and this is four to five times the size. Each round of follow-up changes adds to it.
