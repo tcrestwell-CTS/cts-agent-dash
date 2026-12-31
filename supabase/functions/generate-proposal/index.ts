@@ -1,7 +1,7 @@
 import { hasAnyRole, requireInternalOrUser } from '../_shared/internal-auth.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { enforceAgencySignature } from './signature.ts';
+import { enforceAgencySignature, resolveProposalAdvisor } from './signature.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -78,6 +78,9 @@ serve(async (req) => {
       });
     }
 
+    // Resolve before any status write; missing advisor details must not change the lead.
+    const advisor = await resolveProposalAdvisor(supabase, lead.assigned_agent_id);
+
     // Mark as generating
     await supabase.from('quote_requests').update({ proposal_status: 'generating' }).eq('id', lead_id);
 
@@ -100,7 +103,7 @@ CORE TRIP TYPES WE OFFER:
 12. Honeymoon (romantic getaways, overwater bungalows, couples resorts)
 13. Other (custom/unique travel requests)
 
-Generate a personalized travel proposal draft for this lead. The proposal should be warm, professional, and exciting. Write it as if Tim Crestwell (the agency owner) is presenting the trip to the client.
+Generate a personalized travel proposal draft for this lead. The proposal should be warm, professional, and exciting. Write it as if ${advisor.name} (${advisor.title}, ${advisor.agency}) is presenting the trip to the client.
 
 LEAD DETAILS:
 - Name: ${lead.first_name} ${lead.last_name}
@@ -133,7 +136,7 @@ INSTRUCTIONS:
 4. Be specific (named property, cruise line + ship, resort brand, Amtrak route, park + ticket type) but only for the requested trip type.
 5. Keep the tone conversational but professional — not salesy. Short and focused beats long and padded.
 6. NEVER mention AI, automation, or that this was auto-generated.
-7. Never include the client's email address or phone number in the proposal. If contact details are needed in Next Steps, use only tcrestwell@crestwellgetaways.com and 888.508.6893.
+7. Never include the client's email address or phone number in the proposal. If contact details are needed in Next Steps, use only the advisor's saved email ${advisor.email} and phone ${advisor.phone}.
 
 Format the proposal in clean markdown.
 `.trim();
@@ -191,7 +194,7 @@ Format the proposal in clean markdown.
       });
     }
 
-    const proposalDraft = enforceAgencySignature(generatedDraft);
+    const proposalDraft = enforceAgencySignature(generatedDraft, advisor);
 
     // Save the proposal draft
     await supabase.from('quote_requests').update({
