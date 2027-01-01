@@ -77,7 +77,6 @@ Schedule
 - **Email history**: the shared email history did not record the last two custom sends in this chat. The new send record is the source of truth, so a gap there cannot cause a repeat.
 - **Only two email templates exist** in the Template Library today, both booking-information templates. Rules need suitable templates written first.
 - **New "confirmed at" on bookings**: low risk, but bookings carry many automatic calculations; I will check a booking save still behaves the same.
-- **Running cost**: one daily job; small.
 
 ### Credit estimate (Feature 1)
 
@@ -87,7 +86,7 @@ About 18–26 credits to build and test. Basis: the Claire group payment feature
 
 ### Definition used (so the bar matches the report)
 
-The Commission Report's "Commission Earned" card is the sum of the commission amount on every row in the report: paid, pending and expected (bookings with commission but no commission record yet), dated by when the row was created, before the advisor/agency split. Progress will be exactly that, filtered to 1 January–31 December of the current year and to the one advisor. Current 2026 figures under this definition exist for three advisors, so the card will not start empty.
+The Commission Report's "Commission Earned" card is the sum of the commission amount on every row in the report: paid, pending and expected (bookings with commission but no commission record yet), dated by when the row was created, before the advisor/agency split. Progress will be exactly that, filtered to 1 January–31 December of the current year and to the one advisor. Today is 1 January 2027, so the 2027 bar starts near zero.
 
 The advisor's own take-home share is the report's separate "Agent Payouts" figure. The plan uses "Commission Earned" as asked. Say so if the goal should track take-home instead.
 
@@ -120,7 +119,6 @@ Existing files changed
 - **Advisors cannot open the Commission Report today**: it is limited to admin, office admin and bookkeeper. Since access must not change, advisors will see their card on the dashboard only; the card on the report is seen by staff.
 - **"Expected" rows count as earned**, as on the report. There are 52 such bookings today, so earned can be well above what has been paid.
 - **Year is by created date**, as on the report, not by travel or paid date.
-- **Dashboard and report fetch the same rows**: the dashboard card adds one extra data load for advisors.
 
 ### Credit estimate (Feature 2)
 
