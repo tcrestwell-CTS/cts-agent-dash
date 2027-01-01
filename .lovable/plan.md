@@ -1,6 +1,6 @@
 # Plan: Supplier email automations, then yearly commission goal
 
-Two features, built in this order and approved one at a time. Nothing is built until approved.
+Built in this order, approved one at a time.
 
 ## Feature 1: Supplier-triggered email automations
 
