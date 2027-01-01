@@ -113,13 +113,16 @@ serve(async (req) => {
       {
         email: normalizedEmail,
         reason: "unsubscribed",
-        source: `campaign:${campaignId}`,
+        source: campaignId.startsWith("automation-") ? campaignId.replace("automation-", "automation:") : `campaign:${campaignId}`,
       },
       { onConflict: "email" },
     );
 
+    // Automation emails use the same signed link but have no campaign rows.
+    const isCampaign = !campaignId.startsWith("automation-");
+
     // 2. Update recipient row
-    await supabase
+    if (isCampaign) await supabase
       .from("campaign_recipients")
       .update({
         status: "unsubscribed",
@@ -129,7 +132,7 @@ serve(async (req) => {
       .eq("email", normalizedEmail);
 
     // 3. Increment campaign stat
-    await supabase.rpc("increment_campaign_stat", {
+    if (isCampaign) await supabase.rpc("increment_campaign_stat", {
       p_campaign_id: campaignId,
       p_field: "total_unsubscribed",
       p_delta: 1,

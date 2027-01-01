@@ -7,6 +7,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { Webhook } from "npm:svix@1.32.0";
+import { nextDeliveryStatus } from "../_shared/email-automation-rules.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -64,6 +65,40 @@ serve(async (req) => {
   const recipientEmail: string = ((Array.isArray(data.to) ? data.to[0] : data.to) ?? "").toLowerCase();
   const tags: Array<{ name: string; value: string }> = data.tags ?? [];
   const campaignId = tags.find((t) => t.name === "campaign_id")?.value;
+
+  if (!campaignId && resendId) {
+    // Automation emails are matched by the message id saved when they were sent.
+    try {
+      const { data: autoSend } = await supabase
+        .from("email_automation_sends")
+        .select("id, delivery_status, is_test")
+        .eq("provider_message_id", resendId)
+        .maybeSingle();
+      if (autoSend) {
+        const next = nextDeliveryStatus(autoSend.delivery_status, eventType);
+        if (next) {
+          await supabase
+            .from("email_automation_sends")
+            .update({ delivery_status: next, delivery_updated_at: new Date().toISOString() })
+            .eq("id", autoSend.id);
+        }
+        if (!autoSend.is_test && recipientEmail && (eventType === "email.bounced" || eventType === "email.complained")) {
+          await supabase.from("email_suppressions").upsert(
+            {
+              email: recipientEmail,
+              reason: eventType === "email.bounced" ? "bounced" : "complained",
+              source: `automation:${autoSend.id}`,
+              notes: data.bounce?.message ?? null,
+            },
+            { onConflict: "email" },
+          );
+        }
+        return new Response("OK (automation event)", { status: 200 });
+      }
+    } catch (err) {
+      console.error("Automation delivery event error:", err);
+    }
+  }
 
   if (!campaignId) {
     console.log("Webhook without campaign_id tag:", eventType, resendId);

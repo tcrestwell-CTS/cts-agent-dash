@@ -111,6 +111,7 @@ const CruiseSearch        = lazyWithRetry(() => import("./pages/CruiseSearch"));
 const TripInsurance       = lazyWithRetry(() => import("./pages/TripInsurance"));
 const FeaturedTrips       = lazyWithRetry(() => import("./pages/FeaturedTrips"));
 const TemplateLibrary     = lazyWithRetry(() => import("./pages/TemplateLibrary"));
+const Automations         = lazyWithRetry(() => import("./pages/Automations"));
 const NotesChat           = lazyWithRetry(() => import("./pages/NotesChat"));
 const LoanApplications   = lazyWithRetry(() => import("./pages/LoanApplications"));
 const CarRentals         = lazyWithRetry(() => import("./pages/CarRentals"));
@@ -295,6 +296,7 @@ const App = () => (
                 <Route path="/cruises" element={<ProtectedRoute><FeatureRoute feature="cruise_search"><CruiseSearch /></FeatureRoute></ProtectedRoute>} />
                 <Route path="/featured-trips" element={<ProtectedRoute><FeatureRoute feature="featured_trips"><FeaturedTrips /></FeatureRoute></ProtectedRoute>} />
                 <Route path="/template-library" element={<ProtectedRoute><TemplateLibrary /></ProtectedRoute>} />
+                <Route path="/automations" element={<ProtectedRoute><Automations /></ProtectedRoute>} />
                 <Route path="/notes-chat" element={<ProtectedRoute><NotesChat /></ProtectedRoute>} />
                 <Route path="/loan-applications" element={<ProtectedRoute><FeatureRoute feature="loan_applications"><LoanApplications /></FeatureRoute></ProtectedRoute>} />
                 <Route path="/car-rentals" element={<ProtectedRoute><CarRentals /></ProtectedRoute>} />

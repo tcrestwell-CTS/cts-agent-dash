@@ -1823,6 +1823,7 @@ export type Database = {
           commission_revenue: number
           commissionable_amount: number
           confirmation_number: string
+          confirmed_at: string | null
           created_at: string
           duffel_offer_id: string | null
           gross_sales: number
@@ -1865,6 +1866,7 @@ export type Database = {
           commission_revenue?: number
           commissionable_amount?: number
           confirmation_number: string
+          confirmed_at?: string | null
           created_at?: string
           duffel_offer_id?: string | null
           gross_sales?: number
@@ -1906,6 +1908,7 @@ export type Database = {
           commission_revenue?: number
           commissionable_amount?: number
           confirmation_number?: string
+          confirmed_at?: string | null
           created_at?: string
           duffel_offer_id?: string | null
           gross_sales?: number
@@ -4351,6 +4354,171 @@ export type Database = {
           name?: string
           updated_at?: string
           zone_count?: number | null
+        }
+        Relationships: []
+      }
+      email_automation_rules: {
+        Row: {
+          activated_at: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          offset_days: number
+          subject: string
+          supplier_id: string | null
+          template_id: string
+          trigger_type: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          offset_days?: number
+          subject: string
+          supplier_id?: string | null
+          template_id: string
+          trigger_type: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activated_at?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          offset_days?: number
+          subject?: string
+          supplier_id?: string | null
+          template_id?: string
+          trigger_type?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_automation_rules_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "bookkeeper_suppliers_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_automation_rules_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_automation_rules_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "library_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_automation_sends: {
+        Row: {
+          client_id: string | null
+          created_at: string
+          delivery_status: string | null
+          delivery_updated_at: string | null
+          error_message: string | null
+          id: string
+          is_test: boolean
+          provider_message_id: string | null
+          recipient_email: string
+          rule_id: string
+          sent_at: string | null
+          skip_reason: string | null
+          status: string
+          subject: string
+          target_id: string
+          target_type: string
+          trip_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id?: string | null
+          created_at?: string
+          delivery_status?: string | null
+          delivery_updated_at?: string | null
+          error_message?: string | null
+          id?: string
+          is_test?: boolean
+          provider_message_id?: string | null
+          recipient_email: string
+          rule_id: string
+          sent_at?: string | null
+          skip_reason?: string | null
+          status?: string
+          subject: string
+          target_id: string
+          target_type: string
+          trip_id?: string | null
+          user_id: string
+        }
+        Update: {
+          client_id?: string | null
+          created_at?: string
+          delivery_status?: string | null
+          delivery_updated_at?: string | null
+          error_message?: string | null
+          id?: string
+          is_test?: boolean
+          provider_message_id?: string | null
+          recipient_email?: string
+          rule_id?: string
+          sent_at?: string | null
+          skip_reason?: string | null
+          status?: string
+          subject?: string
+          target_id?: string
+          target_type?: string
+          trip_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_automation_sends_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "email_automation_rules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_automation_settings: {
+        Row: {
+          daily_cap_per_client: number
+          id: boolean
+          live_sending: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          daily_cap_per_client?: number
+          id?: boolean
+          live_sending?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          daily_cap_per_client?: number
+          id?: boolean
+          live_sending?: boolean
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }

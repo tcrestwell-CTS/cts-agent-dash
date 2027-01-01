@@ -1,0 +1,2 @@
+# Edge function rules
+- Email automations: `email-automations-run` (daily managed schedule) is the only automatic sender; timing, template filling and delivery-status rules live in `_shared/email-automation-rules.ts` (byte-identical to `src/lib/emailAutomationRules.ts`, enforced by test), it sends only through `send-email`, claims a unique `email_automation_sends` row before sending, and is list-only unless the scheduler calls it with `email_automation_settings.live_sending` on — one rule source and no repeat or accidental client email.
